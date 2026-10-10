@@ -1,0 +1,40 @@
+{
+  "license": "Apache-2.0",
+  "resources": [
+    {
+      "path": "frontend/public/assets/fonts/Roboto-Light.ttf",
+      "sha256": "028f843b1990ba46e2a1c4ef1b82729c4da9a946b0d9d8dbf59e623d1095e454",
+      "source": "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted/Roboto-Light.ttf"
+    },
+    {
+      "path": "frontend/public/assets/fonts/Roboto-Regular.ttf",
+      "sha256": "56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d",
+      "source": "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted/Roboto-Regular.ttf"
+    },
+    {
+      "path": "frontend/public/assets/fonts/Roboto-Medium.ttf",
+      "sha256": "2879a5ecb7fbfa13a7fc3e2cdd7fecbf73aa45e91b541dfdfa2c442eed0aac21",
+      "source": "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted/Roboto-Medium.ttf"
+    },
+    {
+      "path": "frontend/public/assets/fonts/Roboto-Bold.ttf",
+      "sha256": "61f89f8db49261c2f6106e8dccc35df7b2f7ed909020db40a3fc905e95f99334",
+      "source": "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted/Roboto-Bold.ttf"
+    },
+    {
+      "path": "frontend/public/assets/fonts/LICENSE-Roboto.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "source": "https://raw.githubusercontent.com/googlefonts/roboto/38062f4b4a0be4346d07a928408da21602545e9e/LICENSE"
+    },
+    {
+      "path": "frontend/public/assets/fonts/MaterialIcons-Regular.ttf",
+      "sha256": "ef149f08bdd2ff09a4e2c8573476b7b0f3fbb15b623954ade59899e7175bedda",
+      "source": "https://raw.githubusercontent.com/google/material-design-icons/49d4db35df873165d6bd6ba09b063c7dafbac2f4/font/MaterialIcons-Regular.ttf"
+    },
+    {
+      "path": "frontend/public/assets/fonts/LICENSE-MaterialIcons.txt",
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "source": "https://raw.githubusercontent.com/google/material-design-icons/49d4db35df873165d6bd6ba09b063c7dafbac2f4/LICENSE"
+    }
+  ]
+}

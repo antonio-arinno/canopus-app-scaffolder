@@ -1,0 +1,19 @@
+<form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="pending()">
+  <div class="form-grid">
+    <mat-form-field appearance="outline"><mat-label>Usuario</mat-label><input matInput formControlName="username" autocomplete="username">
+      @if (form.controls.username.invalid) { <mat-error>Indica un usuario de hasta 100 caracteres.</mat-error> }</mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Nombre completo</mat-label><input matInput formControlName="displayName" autocomplete="name">
+      @if (form.controls.displayName.invalid) { <mat-error>Indica un nombre de hasta 160 caracteres.</mat-error> }</mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Email</mat-label><input matInput formControlName="email" type="email" autocomplete="email">
+      @if (form.controls.email.invalid) { <mat-error>Introduce un email válido.</mat-error> }</mat-form-field>
+    @if (creating()) {
+      <mat-form-field appearance="outline"><mat-label>Contraseña inicial</mat-label><input matInput formControlName="password" type="password" autocomplete="new-password">
+        @if (form.controls.password.invalid) { <mat-error>Usa al menos 12 caracteres y no más de 72 bytes UTF-8.</mat-error> }</mat-form-field>
+    }
+  </div>
+  @for (field of ['username', 'displayName', 'email', 'password']; track field) {
+    @if (fieldErrors()[field]) { <p class="form-error" role="alert">{{ fieldErrors()[field] }}</p> }
+  }
+  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+  <div class="form-actions"><button mat-flat-button type="submit" [disabled]="form.invalid || pending()">{{ pending() ? 'Guardando…' : 'Guardar' }}</button></div>
+</form>
