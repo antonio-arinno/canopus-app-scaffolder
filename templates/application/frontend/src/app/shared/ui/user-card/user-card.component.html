@@ -1,0 +1,60 @@
+<mat-card appearance="outlined" class="page-card" [class.user-detail-card]="!creating() && !ownProfile()" [attr.aria-busy]="loading()">
+  <mat-card-header>
+    <mat-card-title>{{ creating() ? 'Nuevo usuario' : (ownProfile() ? 'Mi perfil' : 'Detalle de usuario') }}</mat-card-title>
+    <mat-card-subtitle>{{ creating() || ownProfile() ? 'Identidad y acceso' : 'Datos de la cuenta' }}</mat-card-subtitle>
+  </mat-card-header>
+  <mat-card-content>
+    @if (loading()) { <mat-progress-bar mode="indeterminate" aria-label="Cargando perfil" /> }
+    @if (!loading() && (creating() || user())) {
+      <div class="detail-grid" [class.readonly-grid]="!creating() && !ownProfile()" [class.single-section]="creating() || (!ownProfile() && !user()?.roles?.length)">
+        <section class="detail-section" aria-label="Datos personales">
+          <h2 class="section-title">{{ creating() || ownProfile() ? 'Datos personales' : 'Información general' }}</h2>
+          @if (creating() || ownProfile()) {
+            <app-identity-form [user]="user()" [creating]="creating()" [allowAccessLevel]="allowAccessLevel()" [pending]="pending()" [error]="error()"
+              [fieldErrors]="fieldErrors()" (saved)="identitySaved.emit($event)" />
+          } @else {
+            <dl class="detail-summary">
+              <div><dt>Usuario</dt><dd>{{ user()?.username }}</dd></div>
+              <div><dt>Nombre</dt><dd>{{ user()?.displayName }}</dd></div>
+              <div class="summary-wide"><dt>Email</dt><dd>{{ user()?.email }}</dd></div>
+            </dl>
+          }
+        </section>
+        @if (ownProfile() || (!creating() && user())) {
+          <section class="detail-section" aria-label="Acceso">
+            <h2 class="section-title">Acceso</h2>
+            @if (user(); as current) {
+              @if (current.roles.length) {
+                <dl class="detail-summary">
+                  <div class="summary-wide">
+                    <dt>Roles</dt>
+                    <dd><ul class="role-list">
+                      @for (role of current.roles; track role) { <li>{{ role }}</li> }
+                    </ul></dd>
+                  </div>
+                </dl>
+              }
+            }
+            @if (user(); as current) {
+              <dl class="detail-summary">
+                <div><dt>Nivel de acceso</dt><dd>{{ accessLevelLabels[current.accessLevel] }}</dd></div>
+              </dl>
+            }
+            @if (ownProfile()) {
+              <app-password-form [pending]="passwordPending()" [error]="passwordError()" [fieldErrors]="passwordFieldErrors()"
+                (changed)="passwordChanged.emit($event)" />
+            }
+          </section>
+        }
+      </div>
+    } @else if (!loading() && error()) {
+      <p class="form-error" role="alert">{{ error() }} <button mat-button type="button" (click)="retry.emit()">Reintentar</button></p>
+    } @else if (!loading()) { <p class="status">No hay datos de usuario.</p> }
+  </mat-card-content>
+  <div class="card-actions">
+    @if (returnUrl(); as destination) {
+      <a mat-stroked-button [routerLink]="destination">{{ returnLabel() }}</a>
+    }
+    <ng-content select="[card-actions]" />
+  </div>
+</mat-card>

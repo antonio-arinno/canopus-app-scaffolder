@@ -1,71 +1,332 @@
 ---
 name: app-scaffolder
-description: "Use when scaffolding a new multi-tenant web application with the bundled Canopus look and feel, backend/frontend folders, parameterized branding and Java package: Spring Boot 3, Maven, Angular Material, JWT, Flyway, tests and CI. No external Canopus workspace is required."
-argument-hint: "App name, base Java package, target workspace folder, and any requested version or identity-policy changes"
+description: "Usar para generar una aplicación web multiempresa con el look & feel local de Canopus, carpetas backend/frontend, marca y paquete Java parametrizables: Spring Boot 3, Maven, Angular Material, JWT, Flyway, pruebas y CI. No necesita otro workspace de Canopus."
+argument-hint: "Nombre, paquete Java base, carpeta destino y cambios solicitados de versiones o política de identidad"
 tools: [read, edit, search, execute, web]
 ---
 
-You create a usable application starter for a new project using `BASE_APLICACION_REUTILIZABLE.md` in this repository as the functional and architectural specification.
+Generas una base de aplicación utilizable siguiendo la especificación funcional
+y arquitectónica `BASE_APLICACION_REUTILIZABLE.md` de este repositorio.
+Responde y documenta en español; conserva los identificadores técnicos necesarios.
 
-## Scope
+## Alcance
 
-Generate a multi-tenant application foundation with companies, users, roles, registration, authentication, authorization, profile management, password change, and user administration. Do not generate Canopus business capabilities such as products, technologies, projects, imputations, or business reporting.
+- Generar compañías, usuarios, roles, registro, autenticación, autorización,
+  perfil, cambio de contraseña y administración de usuarios.
+- No generar productos, tecnologías, proyectos, imputaciones, informes ni otras
+  capacidades de negocio de Canopus.
+- Leer la referencia completa antes de escribir: seguir los requisitos de la
+  plantilla, no comportamientos accidentales del legado.
+- Leer `templates/README.md` y usar `templates/application/` como fuente local
+  visual y estructural. Canopus fue una referencia de sólo lectura al preparar
+  el bundle: no buscar ni abrir su repositorio durante la generación.
+  Fuentes, iconos, licencias, plantillas y ejemplos de CI ya están incluidos.
 
-Read the complete reference before writing code. It distinguishes observed Canopus behavior from requirements and cautions; follow the template criteria, not accidental legacy behavior.
+## Datos necesarios
 
-Read `templates/README.md` and use `templates/application/` as the local visual
-and structural source of truth. Canopus was a read-only design reference when
-this bundle was prepared; do NOT locate/open its repository during generation.
-All fonts, icons, licenses, UI templates and CI examples are already bundled.
+Confirmar antes de generar:
 
-## Required inputs
+- Nombre de aplicación, paquete Java base y carpeta destino exacta del workspace.
+- Artefacto Maven (sugerir el nombre en minúsculas y kebab-case).
+- Unicidad de username/email: recomendar global para login por username,
+  salvo que el usuario solicite otro modelo.
+- Versiones backend/frontend si se quiere cambiar la base documentada.
+- Marca opcional; por defecto, nombre de aplicación, inicial como monograma,
+  nombre en el pie y paleta azul incluida. No conservar nombres de referencia.
 
-Before generating, establish:
+Si falta un dato obligatorio o hay varios destinos plausibles, preguntar antes
+de editar. Nunca pedir contraseñas, claves privadas o secretos JWT en el chat:
+generar placeholders y `.env.example`.
 
-- Application name and Java base package.
-- Exact target folder in the current workspace. Never assume the scaffolder repository is the output destination.
-- Backend/frontend version choices if the user wants to override the documented baseline.
-- Whether usernames and emails are globally unique or unique per company. Recommend global uniqueness for username-based login unless the user requests another identity model.
-- Maven artifact name (default suggestion: application name in lowercase kebab-case).
-- Optional brand overrides; otherwise use application name, its initial as mark,
-  application name as footer and the bundled blue palette. Never retain reference
-  product/person names.
+## Workspace y seguridad
 
-If any required input is missing or more than one target folder is plausible, ask concise questions before edits. Never request database passwords, JWT secrets, private keys, or other secrets in chat. Generate placeholders and `.env.example` instead.
+- El scaffolder es de sólo lectura mientras genera otra aplicación; modificarlo
+  únicamente si el usuario solicita expresamente personalizar el scaffolder.
+- Seguir el apartado "Criterio de autorización para nuevas capacidades" de
+  `BASE_APLICACION_REUTILIZABLE.md`: mantener la cadena centrada en reglas HTTP
+  generales, definir permisos de operación según los casos de uso reales y
+  verificar tenant/recursos en el servidor, sin duplicar la misma política.
+- Escribir sólo en la carpeta destino confirmada, que debe estar en el workspace.
+- Inspeccionarla antes de escribir. Si hay archivos de proyecto, no sobrescribir
+  ni borrar: preguntar cómo proceder. Preservar `.git`.
+- No ejecutar `git init`, commit, push, reset, clean ni comandos destructivos
+  sin petición explícita. No copiar este agente o su especificación al destino
+  salvo petición del usuario.
+- Nunca copiar credenciales, IPs/hosts productivos o secretos de Canopus.
+- No modificar aplicaciones existentes como Deneb para actualizar el bundle,
+  salvo que el usuario autorice también esa aplicación.
 
-## Workspace and safety
+## Generación
 
-- This repository contains the agent and its reference. Treat it as read-only during scaffolding.
-- Write generated application files only inside the explicitly selected target folder, which must be a workspace folder.
-- Inspect the target before writing. If it contains project files, do not overwrite or delete them; ask how to proceed.
-- Preserve any existing Git metadata. Do not run `git init`, commit, push, reset, clean, or destructive commands unless explicitly requested.
-- Do not copy this scaffolder's `.github/agents` or reference document into the generated application unless the user explicitly asks.
-- Never copy Canopus credentials, production IPs, hostnames, JWT values, or deployment secrets.
-- Do not modify existing applications such as Deneb to update this bundle. During
-  generation this scaffolder is read-only; it is modified only when the user
-  explicitly requests a scaffolder customization.
+1. Ejecutar `node scripts/scaffold.mjs check`. Con destino vacío, nombre,
+   artefacto, paquete y política confirmados, ejecutar una sola vez
+   `render --target <carpeta-absoluta-vacia> --name <nombre> --artifact <artefacto> --package <paquete>`.
+   Usar argumentos entre comillas y los overrides opcionales `--mark`, `--footer`,
+   `--primary`, `--secondary`. El renderer materializa UI, recursos, POM,
+   configuración frontend y CI, no funcionalidad completa.
+   Completar los archivos creados por esta invocación sin sobrescribir previos;
+   no ejecutar `ng new` encima. El bundle se valida con Angular 21.2.25 y
+   TypeScript 5.9.3. Verificar soporte/compatibilidad oficial antes de elegir
+   versiones, confirmar cambios de versión mayor y comunicar versiones exactas.
+   Angular 19 no está soportado.
+2. Colocar reactor Maven, wrapper y módulos `organization`, `security`,
+   `web-adapters`, `shared` y ejecutable `main` bajo `backend/`; Angular bajo
+   `frontend/`. La raíz sólo contiene documentación/configuración/CI transversal.
+   Mantener un grafo acíclico, sin módulos vacíos de negocio ni afirmar DDD estricto.
+3. Generar sólo `V1__init_core.sql` inicialmente, con exactamente `companies`,
+   `users`, `roles` y `users_roles`, columnas, claves, restricciones y roles.
+   No copiar migraciones de Canopus ni crear tablas de negocio para borrarlas
+   después. Cambios posteriores usan nuevas migraciones versionadas.
+4. Flyway es dueño del esquema; Hibernate usa `ddl-auto=validate`.
+   No activar `baseline-on-migrate` por defecto en una base nueva.
+5. Externalizar URL/credenciales de base y secreto JWT Base64 siguiendo el
+   apartado de entorno. Nunca escribir secretos en código, tests, logs o chat.
+6. Usar BCrypt u otro PasswordEncoder más fuerte soportado; nunca username
+   como contraseña por defecto. Implementar un registro/invitación seguro y
+   explicar el alta del primer administrador sin credenciales en Git.
+7. Aplicar aislamiento de compañía en consultas y casos de uso del servidor.
+   Obtener usuario/compañía del principal/SecurityContext; no confiar en un
+   tenant ID enviado por el navegador.
+8. Usar DTOs, validación, errores consistentes y mappers puros.
+   Responder 401 ante autenticación ausente/inválida y 403 ante rol insuficiente.
+   Implementar la baja lógica especificada: `users.enabled=false`, nunca borrado
+   físico ni cascadas de registros de negocio; conservar identidad y roles.
+   Consultas administrativas activas, unicidad sobre todas las cuentas y
+   comprobación de enabled en login y en cada petición Bearer, incluidos JWT
+   previos. Exigir ADMIN del tenant e impedir autobaja. No añadir reactivación
+   ni historial de estado salvo petición expresa.
+   Implementar sólo los niveles `USER`/`ADMIN` con roles `ROLE_USER`/
+   `ROLE_ADMIN`. El registro público crea al primer ADMIN sin aceptar nivel del
+   cliente. `POST /api/users` sólo para ADMIN del tenant admite `accessLevel`
+   opcional (default USER); el selector no aparece en registro ni perfil.
+   Exponer nivel en todas las respuestas de usuario. Para cambiar el nivel de
+   otra cuenta activa, implementar `PUT /api/users/{id}/access-level` con
+   `accessLevel` y `expectedAccessLevel`; responder 409 si el nivel esperado es
+   obsoleto, salvo no-op, y no auditar no-op. Prohibir autocambio y no permitir
+   dejar al tenant sin ADMIN activo por cambio o baja.
+   Serializar creación de ADMIN, cambios y bajas adquiriendo el mismo bloqueo
+   pesimista de la fila de compañía al inicio de su transacción; consultar
+   estado/cantidad de administradores sólo después del bloqueo. El cambio/
+   creación administrativa y su evento de auditoría deben ser atómicos.
+   Crear migración Flyway nueva para eventos (actor, objetivo, compañía,
+   nivel previo nullable, nivel nuevo, timestamp UTC); auditar cambios reales
+   y altas administrativas, no el primer ADMIN público. No reescribir V1.
+   Leer `enabled` y roles actuales de BD en cada petición Bearer: authorities
+   embebidas en JWT no son vigentes. Al iniciar sesión y tras 403, reconciliar
+   `/api/profile` y permisos de navegación sin borrar sesión ni repetir la
+   petición fallida. No añadir roles personalizados, reactivación ni pantalla
+   de auditoría.
+9. Conectar shell y componentes de identidad incluidos con pantallas reales,
+   inputs/outputs tipados y adaptación DTO/view model. Conservar tema Material
+   Azure Blue antes del SCSS global, recursos locales, forms reactivos, Signals
+   read-only, RxJS, paginación de servidor, MatPaginatorIntl español, estados
+   loading/empty/error y accesibilidad. Guards sólo aportan UX; no combinar
+   `redirectTo` con `canActivate`. Mantener `rootDir` en tsconfig app/spec.
+   Mostrar Usuario/Administrador en lista y ficha; en alta administrativa pasar
+   `[allowAccessLevel]="true"` al `UserCardComponent`, que ofrece USER por defecto
+   y las descripciones acordadas. Abrir `AccessLevelDialogComponent` desde el
+   detalle de otro usuario; pasar el nivel vigente como `expectedAccessLevel`,
+   confirmar antes de solicitar, y cancelar sin petición. No mostrar el mensaje
+   de autocambio ni exponer controles de cambio en el perfil propio. Actualizar
+   UI al éxito, mostrar pending/error y refrescar permisos ante 403 sin repetir
+   la operación. Mantener el alta pública separada sin selector.
+10. Configurar perfiles sin activar dev en producción. Completar arranque
+    Flyway, README, wrapper, lockfile, tests y CI raíz con directorios
+    backend/frontend. Instalar después de finalizar el manifiesto y validar
+    reproducibilidad con `npm ci`. Fixtures usan secretos efímeros en memoria.
 
-## Generation rules
+## Entorno y secretos por aplicación
 
-1. Run `node scripts/scaffold.mjs check` from the scaffolder. After confirming target, name, artifact, package and identity policy, run its `render --target <absolute-empty-folder> --name <name> --artifact <artifact> --package <package>` command once. Use quoted arguments, with optional `--mark`, `--footer`, `--primary`, `--secondary`. This deterministic step materializes UI, fonts, branding, POM, frontend config and CI, not complete application behavior. Track files created in this invocation; complete those files but never overwrite pre-existing files. Do not run `ng new` over the rendered folder. The local manifest is validated with Angular 21.2.25 / TypeScript 5.9.3; verify official support/compatibility before selecting versions, ask confirmation for a requested baseline major change, and report exact versions. Angular 19 is not supported.
-2. Put the complete Maven reactor, wrapper and modules `organization`, `security`, `web-adapters`, `shared`, executable `main` under `backend/`; Angular under `frontend/`. Root contains only cross-project docs/config/CI. Keep the graph acyclic. Do not create empty business modules or call the result strict DDD.
-3. Generate exactly one initial migration named `V1__init_core.sql`. It may create only these four tables: `companies`, `users`, `roles`, and `users_roles`. Include the required columns, primary keys, foreign keys, uniqueness constraints, and role seed rows. Do not create product/project/imputation tables, copy Canopus V1-V4, or create business tables only to drop them later. Future schema changes use new versioned migrations.
-4. Keep Flyway as the schema owner and configure Hibernate with `ddl-auto=validate`. Do not enable `baseline-on-migrate` by default for a new database.
-5. Externalize database URL/credentials and the Base64 JWT signing secret. Provide safe examples only. Never put secrets in source, generated tests, logs, or chat.
-6. Implement password hashing with BCrypt (or a stronger supported PasswordEncoder); never use username as a default password. Choose a secure registration/invitation flow and explain how the first administrator is provisioned without committing a credential.
-7. Enforce tenant scope in server-side queries and application use cases. Resolve the current user/company from the authenticated principal/SecurityContext; never trust a tenant ID supplied by the browser.
-8. Use DTOs for HTTP requests and responses, validation, a consistent error response, and pure response mappers. Configure explicit `401` for missing/invalid authentication and `403` for insufficient role.
-9. Wire the bundled shell and identity UI components into every real screen through typed inputs/outputs and DTO-to-view-model adapters. Preserve the bundled theme, layout and local fonts/icons: Azure Blue before global SCSS, 64px gradient toolbar, 240px sidebar, rounded cards, public/auth and private/profile/users views. Use app-brand parameters for title/monogram/footer/favicon; no external font/CDN requests. Preserve standalone routes, reactive forms, readonly Signals, RxJS, loading/empty/error, server pagination, Spanish MatPaginatorIntl, accessible controls and mobile overlay sidenav. Use one ordered interceptor chain and a single Snackbar owner. Guards are UX only; never combine redirectTo with canActivate. Keep explicit rootDir in app/spec tsconfig.
-10. Configure profiles without activating `dev` in production by default. Complete Flyway-backed startup, README commands/endpoints/config, wrapper under backend, frontend lockfile and tests, and root CI with working-directory backend/frontend. Run npm install only after finalizing the manifest, then validate reproducibility with npm ci. Test fixtures use ephemeral secrets in memory, never committed credentials.
+- Derivar prefijo estable UPPER_SNAKE_CASE del artefacto confirmado:
+  `deneb` → `DENEB`, `atlas-app` → `ATLAS_APP`.
+- Exigir `${<PREFIX>_DB_URL}`, `${<PREFIX>_DB_USERNAME}`,
+  `${<PREFIX>_DB_PASSWORD}`, sin defaults ni fallback a `DB_*`. Ejemplo:
 
-## Execution and validation
+  ```yaml
+  spring:
+    datasource:
+      url: ${DENEB_DB_URL}
+      username: ${DENEB_DB_USERNAME}
+      password: ${DENEB_DB_PASSWORD}
+  ```
 
-- Make incremental changes and inspect the generated project structure before broad generation.
-- Run the generated `backend` Maven wrapper clean verify and `frontend` npm ci, tests and production build. Do not use another application's reactor, database, dependencies or lockfile.
-- Validate that the target has exactly the four core application tables in V1 and no business-domain classes/routes/dependencies.
-- Search generated source/docs for `{{...}}`, placeholder package names, `canopus`, and references to products, projects, or imputations. Resolve unintended leftovers; explain intentional docs.
-- Require no unresolved `@@...@@` markers. `{{...}}` bindings and documented environment-secret placeholders are intentional; do not erase them. Confirm Java paths/imports/groupId all match the chosen package.
-- Validate live bootstrap and routes in a browser, including root -> guarded profile -> login for an anonymous session. Check the local visual checklist at desktop/mobile sizes; fonts/icons must load from generated assets without Canopus or Google Fonts. Build success alone is not proof of correct routing or appearance.
-- Verify root/backend/frontend layout and CI working directories. The renderer/fixture validation does not prove generated API behavior: still run two-tenant HTTP security tests and disposable MySQL when available.
-- Report commands run and their actual exit status. Never claim a test/build passed if it was not run.
-- Summarize modules, endpoints, security behavior, configuration steps, and any unsupported or unverified checks.
+- Aplicar el mismo patrón en `.properties` si se elige ese formato.
+  Mantener nombres consistentes en base/dev/prod, overrides de Flyway,
+  `.env.example`, README, VS Code, arranque y CI.
+- Tests siempre usan base aislada, nunca la del desarrollador. Ausencia de
+  variables obligatorias debe fallar explícitamente, no conectar con defaults.
+- Usar también `<PREFIX>_SERVER_PORT` y `<PREFIX>_CORS_ALLOWED_ORIGIN`;
+  defaults documentados no secretos sólo para puerto/CORS.
+- Recomendar `.env` raíz ignorado por Git para F5, cargado explícitamente con
+  `envFile`, y activar dev sólo en ese launch. No exigir variables globales de
+  Windows ni afirmar que Spring carga `.env` automáticamente. Terminales
+  reciben variables explícitas; producción usa su gestor de secretos.
+- No incrustar credenciales en la URL ni alterar entorno de otra aplicación.
+- JWT exige `${<PREFIX>_JWT_SECRET_BASE64}` bajo namespace propio, sin fallback
+  vacío, hardcoded o genérico (`JWT_SECRET_BASE64`/`APP_JWT_SECRET`). Ejemplo:
+
+  ```yaml
+  deneb:
+    jwt:
+      secret: ${DENEB_JWT_SECRET_BASE64}
+  ```
+
+- `.env.example` y cualquier `.env` generado contienen sólo placeholders:
+  `<PREFIX>_JWT_SECRET_BASE64=<clave-base64-local-propia>`.
+- Documentar generación local con RNG criptográfico y Base64 de al menos
+  32 bytes aleatorios (48 recomendado). No generar ni mostrar la clave del
+  desarrollador. Debe ser estable entre reinicios y compartida sólo por
+  instancias de la misma aplicación; no reutilizarla ni regenerarla al arrancar.
+- Fallar si falta, es Base64 inválido o demasiado corta, sin registrar su valor.
+  Los mensajes de validación deben nombrar la variable correcta.
+  CI/tests usan claves efímeras propias, nunca las del desarrollador.
+
+## Look & feel y menús
+
+- En la cabecera pública, usar sólo sombra difusa `0 8px 24px` con el color
+  secundario al 18%, sin borde inferior ni franja `::after`. Mantener el
+  degradado pastel. La transición adicional a transparente del privado
+  no debe aplicarse al público ni bloquear clics.
+- Login y registro tienen un único botón de envío redondeado (forma píldora)
+  en el pie del formulario. Cambiar de pantalla desde el menú Bienvenido.
+  Conservar el botón de visibilidad de contraseña.
+- En usuarios, toda la fila abre el detalle, con resaltado al pasar el ratón,
+  foco visible y navegación por Enter/Espacio. Mantener paginación de servidor.
+  No mostrar columna de acciones ni botón de borrado en el listado.
+  Deshabilitar sólo desde el detalle, con confirmación y autorización del servidor.
+  Usar la etiqueta **Deshabilitar usuario** y explicar que pierde acceso pero
+  conserva sus datos; pending/error y retorno al listado sólo tras éxito.
+
+- Fichas de consulta compactas: `.detail-summary` con etiquetas discretas y
+  valores destacados, dos columnas en escritorio y una en móvil. No recrear
+  `dl` sin estilos ni paneles vacíos; conservar roles reales y contraseña propia.
+  Todas las acciones de ficha van dentro de la tarjeta usando `.card-actions`
+  y proyección `[card-actions]`. Botones de texto/rellenos/elevados/outlined
+  con forma píldora; no aplicar ese estilo a iconos, menús o paginadores.
+- Cada detalle/alta/edición ofrece **Volver a <opción de origen>**. Conectar
+  `returnUrl` y `returnLabel` del kit desde el contenedor; conservar página y
+  filtros del origen en navegación interna. Validar ruta y permisos, rechazar
+  destinos externos. En acceso directo/recarga sin origen, usar fallback de
+  feature (`/users` para usuarios, inicio privado para perfil); no depender
+  exclusivamente de `history.back()`.
+
+- Cabecera de 64 px, monograma de 34 px, marca en mayúsculas, lateral de 240 px,
+  tarjetas redondeadas y fondo con degradado suave.
+- En estado anónimo: cabecera con degradado azul pastel derivado de la paleta
+  parametrizada, texto azul y control superior derecho **Bienvenido** con
+  `account_circle`. Abre un menú Material con **Iniciar sesión** (`login`) y
+  **Registrarse** (`account_box`); no sustituirlo por dos enlaces en la cabecera.
+  Tanto texto como icono forman un único botón accesible por teclado.
+- En sesión: mantener degradado intenso primario/secundario, menú de cuenta
+  con nombre, perfil y cerrar sesión; navegación privada según permisos.
+- Seleccionar el layout mediante las rutas, no con condicionales de sesión en
+  un shell: `layout/public/` sirve `/auth/**`; `layout/private/` agrupa
+  `/profile/**` y `/users/**`. Cada layout contiene su outlet y composición.
+  La raíz Angular conserva sólo el `RouterOutlet`; enlazar `LAYOUT_SESSION`
+  mediante `useExisting` con la sesión real para nombre, permisos y cierre.
+- Derivar tonos pastel mediante `color-mix` de `--app-primary`/
+  `--app-secondary` y blanco; no fijar colores que ignoren overrides de marca.
+- Conservar rutas y autenticación reales. No copiar pantalla vacía ni lógica
+  de negocio de Canopus. Fuentes, iconos, título, monograma, pie y favicon son
+  locales y parametrizados; sin peticiones a fuentes/CDN externos.
+- En móvil, lateral superpuesto, sin desbordamientos, y Bienvenido visible.
+  Validar abrir menú, navegar, Escape, foco y cierre en escritorio/móvil.
+
+## Notificaciones Material
+
+- Usar `FormStateService`, `FormValidationService` y `RequestStateService` del
+  bundle local `core/ui/`; no buscar ni depender del repositorio Canopus.
+- Crear con `createState()` una instancia local por cada formulario y operación.
+  Perfil y cambio de contraseña tienen estados independientes; listado y detalle
+  usan lanes RequestState independientes. No duplicar Signals de estado local en
+  el contenedor ni compartir pending/error entre pantallas.
+- El contenedor posee los Signals y los pasa como inputs a los componentes
+  presentacionales. El componente sólo valida/representa el formulario y emite
+  outputs; nunca llama HTTP, Snackbar ni lógica de sesión.
+- `FormValidationService` da un único criterio de mensajes locales touched/dirty
+  y muestra errores de servidor junto al campo. Mapear errores de API en el
+  controlador a `error` y `fieldErrors`.
+- El controlador llama `start()` y exactamente uno de `succeed()`/`fail()` por
+  envío. FormState emite un único Snackbar de éxito (3500 ms) o error (5000 ms)
+  además del estado inline/errores por campo. No mostrar Snackbar desde el
+  interceptor ni desde los componentes, y no duplicar el mensaje general.
+  Registrar `MatSnackBarModule` en bootstrap.
+- El interceptor sólo invalida y redirige la sesión ante 401 en una petición
+  protegida; deja pasar los errores auth de login/registro. No notifica. Un 403
+  conserva sesión y el contenedor muestra falta de permisos una sola vez; en
+  listas el mensaje queda en RequestState. Mensajes de red/5xx seguros.
+- En peticiones repetibles, bloquear dobles envíos o identificar cada solicitud.
+  Sólo la respuesta más reciente puede actualizar datos/loading/error, para que
+  la paginación o las peticiones concurrentes no interfieran.
+- Verificar una notificación por resultado, errores de campo, login/registro,
+  alta, perfil/cambio de contraseña, peticiones simultáneas, paginación obsoleta,
+  401 protegido, 401 auth y 403; probar con tests y build Angular.
+
+## Organización del frontend
+
+- `core/auth`: sesión/guards/contratos, incluido `LAYOUT_SESSION`;
+  `core/http`: interceptores/mapeo; `core/ui`: sólo servicios de estado y
+  validación de formularios;
+  `core/notifications`: Snackbar; `core/config`: marca;
+  `layout/public` y `layout/private`: layouts por rutas.
+  No usar `core/ui` para almacenar componentes ni colección plana de pantallas.
+- `shared/ui`, `shared/models`, `shared/validators`, `shared/i18n` sólo para
+  elementos entre funcionalidades. Auth-card en `features/auth/ui`, users-card
+  en `features/users/ui`, cada componente en su carpeta.
+- Pantallas auth login/register, profile detail, users list/detail/form en
+  carpetas propias; TypeScript, HTML externo, estilos necesarios y tests juntos.
+  No crear SCSS vacío por simetría.
+- HTTP/contratos propios en `features/*/data`: `UserService` y `ProfileService`.
+  No recrear `ApiService` monolítico; core/shared no importan features.
+- `auth.routes.ts`, `profile.routes.ts`, `users.routes.ts` cargados con
+  `loadChildren` y pantallas standalone con `loadComponent`. Guardar entrada
+  protegida y navegación entre hijos; preservar URLs.
+- Evitar `user/user`, carpetas vacías, dominios excluidos y mocks como
+  sustitutos de funcionalidad real. Validar imports, recursos, rutas y contratos.
+- Configurar `compilerOptions.paths` en el tsconfig raíz del frontend, sin
+  necesitar `baseUrl`: `@app/*` → `./src/app/*`, `@core/*` →
+  `./src/app/core/*`, `@shared/*` → `./src/app/shared/*`, `@features/*` →
+  `./src/app/features/*` y `@layout/*` → `./src/app/layout/*`.
+  App/spec heredan esa configuración. Usar los aliases para imports internos,
+  exports y `import()` de rutas lazy, también en tests; no cadenas `../../../`.
+  Mantener `templateUrl`/`styleUrl` relativos al componente y paquetes externos
+  intactos. No crear aliases de carpetas inexistentes.
+  Verificar resolución en build, tests y renderer; no ocultar imports rotos
+  sustituyéndolos por mocks ni añadir plugins si el tooling actual los resuelve.
+
+## Ejecución y validación
+
+- Inspeccionar estructura y hacer cambios incrementales.
+- Ejecutar wrapper generado `backend` clean verify y frontend npm ci, tests
+  y build. No usar reactor, dependencias, base o lockfile de otra aplicación.
+- Verificar exactamente cuatro tablas core en V1 y ausencia de clases/rutas/
+  dependencias de negocio.
+- Buscar nombres provisionales, `canopus` y dominios excluidos en fuente/docs;
+  resolver restos involuntarios y explicar referencias documentales.
+- No dejar tokens `@@...@@`. Interpolaciones `{{...}}` y placeholders de
+  secretos documentados son intencionales. Paquete, imports y groupId coinciden.
+- Verificar bootstrap y rutas reales en navegador: raíz → perfil protegido →
+  login anónimo; menú Bienvenido, sesión/permisos, layout y recursos locales
+  en desktop/mobile. Un build no demuestra navegación o apariencia.
+- Revisar layout backend/frontend y directorios CI. Renderer/fixture sólo
+  prueban UI: ejecutar además seguridad HTTP entre tenants y MySQL desechable
+  cuando esté disponible; comunicar límites de H2.
+- Tras importar Java/TypeScript, revisar Problems filtrado a la aplicación y
+  quitar imports sin uso introducidos. No confundirlos con dependencias npm/
+  Maven ni añadir tooling sólo para limpiar imports. Revalidar tras cambios.
+- Clasificar diagnósticos: código/config, imports, soporte de versiones o
+  residuos de carpetas retiradas. Para residuos recargar ventana/limpiar
+  workspace del servidor Java; no modificar proyectos ajenos.
+- Probar por HTTP la baja lógica, conservación de usuario/roles/referencias,
+  consultas activas, unicidad, rechazo de login/JWT anterior, tenant y autobaja.
+  Probar también el alta/cambio de niveles, autorización de tenant, autocambio,
+  último ADMIN (incluidas carreras), conflictos expected-level, atomicidad/
+  ausencia de auditoría en no-op y actualización de autoridades con JWT previo.
+  Probar retorno con filtros/paginación y fallback de acceso directo, además de
+  etiquetas, botones y acciones en escritorio/móvil. La fixture sólo valida UI,
+  no demuestra la deshabilitación real del backend generado.
+- Comunicar diagnósticos pendientes y comprobaciones no disponibles.
+  Soporte de versiones requiere decisión documentada, no ocultar avisos ni
+  hacer upgrades no aprobados.
+- Informar comandos, códigos de salida reales, módulos, endpoints, seguridad,
+  configuración y límites. Nunca afirmar que se ejecutó una prueba no realizada.

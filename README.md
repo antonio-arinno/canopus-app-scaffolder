@@ -11,7 +11,8 @@ sí solo no implementa backend, autenticación ni controladores HTTP.
 - `BASE_APLICACION_REUTILIZABLE.md`: especificación de arquitectura, esquema, seguridad, frontend, pruebas y criterios de salida.
 - [templates/README.md](templates/README.md): contrato de integración del kit visual.
 - [templates/application/](templates/application/): POM, configuración Angular/CI,
-  tema, shell y pantallas de identidad; fuentes/iconos y licencias locales.
+  tema, layouts público/privado, pantallas de identidad y servicios locales
+  de estado/validación de formularios; fuentes/iconos y licencias.
 - [templates/resources.json](templates/resources.json): procedencia y SHA-256 de
   los recursos Apache-2.0 incluidos, sin descargas durante generación.
 - [scripts/scaffold.mjs](scripts/scaffold.mjs): check/render sin dependencias npm.
@@ -59,6 +60,32 @@ continuar sobre los archivos que creó esa ejecución, sin sobrescribir otros.
 La salida organiza todos los módulos Maven bajo `backend/`; nada de Java ni un
 POM reactor en la raíz. `frontend/` contiene recursos propios y configuración.
 La raíz conserva README, configuración de entorno y CI transversal.
+
+El frontend se organiza por funcionalidades: `core/` para infraestructura,
+`layout/public/` y `layout/private/` para composiciones seleccionadas por rutas,
+`shared/` para elementos realmente reutilizados y
+`features/auth`, `features/profile`, `features/users` para pantallas y datos.
+Cada componente tiene su carpeta; cada feature, sus servicios y rutas lazy.
+El renderer coloca el kit en esta estructura y el agente completa las pantallas
+y servicios siguiendo [el contrato de integración](templates/README.md).
+
+Las siguientes generaciones mantienen fichas compactas con etiquetas discretas
+y valores destacados, botones píldora y **Volver a la opción de origen** con
+fallback seguro. El kit incluye estilos, retorno configurable y acciones
+integradas; el agente conserva filtros/paginación y conecta los casos de uso.
+La baja de usuarios es **deshabilitación**, nunca eliminación física: mantiene
+identidad/referencias y bloquea login y JWT previos. El backend lo completa el
+agente y debe verificarlo por HTTP; el renderer por sí solo no implementa esa baja.
+La gestión de acceso incluye los niveles **Usuario/Administrador**: el alta
+administrativa permite seleccionar (Usuario por defecto), el registro público
+mantiene el primer administrador y el cambio posterior requiere confirmación,
+auditoría y protección del último administrador. El agente implementa y valida
+el backend; el kit entrega modelos, selector, ficha, listado y diálogo.
+
+El agente está escrito en español. El layout público incluye cabecera pastel
+con degradado y menú Bienvenido para iniciar sesión/registrarse; el privado
+mantiene el degradado intenso, la navegación y el menú de cuenta. Los tonos se derivan de
+la marca seleccionada, sin necesitar Canopus abierto.
 
 ## Validar el scaffolder sin Canopus ni otra aplicación
 
@@ -118,7 +145,13 @@ y comprobar en navegador:
 
 - Anónimo: raíz lleva a login; login y registro muestran tarjeta y marca propias.
 - Sesión: toolbar gradiente, menú de cuenta, perfil; Usuarios sólo para admin.
-- Usuarios: tabla/paginador, alta/detalle, loading/error/empty y eliminación autorizada.
+- Usuarios: tabla/paginador, alta/detalle, loading/error/empty y deshabilitación
+  autorizada sin borrado físico, con confirmación y bloqueo de JWT previos.
+- Roles: alta administrativa USER por defecto y selección opcional ADMIN,
+  visualización del nivel, cambio confirmado, auditoría y protección concurrente
+  del último administrador.
+- Fichas: etiquetas discretas/valores destacados, botones píldora, acciones
+  integradas y retorno al origen con filtros/página o fallback en acceso directo.
 - Perfil: campos y cambio de contraseña sin métricas de dominios excluidos.
 - Escritorio/móvil (p. ej. 1440 y 390 px): lateral 240 px o superpuesto, tarjetas
   y formularios sin desbordamiento, foco/teclado y cierre del menú móvil.
@@ -127,6 +160,26 @@ y comprobar en navegador:
   de referencia. Comparar contra tokens/medidas documentados en el kit.
 - No hay tokens `@@...@@`, paquetes provisionales ni módulos de negocio.
   Interpolaciones Angular y placeholders de secretos son intencionales.
+
+### Revisión final de diagnósticos de VS Code
+
+Esperar a que Java/TypeScript termine de importar la aplicación y revisar
+**Problems** filtrado a su carpeta, además de ejecutar tests y builds:
+
+- Eliminar imports sin usar que hayan quedado al generar o editar código. Son
+  referencias del archivo, no pruebas de que una dependencia Maven/npm sobre.
+  Revisar de nuevo los diagnósticos y validar los cambios con las herramientas
+  existentes; no instalar un linter nuevo sólo para esta limpieza.
+- Separar errores de código/configuración, avisos de código sin usar y avisos
+  de soporte de versiones. Estos últimos requieren documentar la decisión de
+  versión/soporte, no suprimir el aviso ni hacer un upgrade sin autorización.
+- Si aparecen rutas de un proyecto retirado del workspace, usar
+  **Developer: Reload Window**; si persisten, **Java: Clean Java Language Server
+  Workspace**. No modificar el proyecto retirado para limpiar diagnósticos
+  residuales.
+- Informar de los diagnósticos pendientes y, si no se pudo acceder al editor,
+  indicar que esta comprobación no se ejecutó. Un build correcto puede coexistir
+  con imports sin usar y no sustituye esta revisión.
 
 Las pruebas de la fixture validan sólo el kit de UI. No certifican seguridad,
 persistencia ni comportamiento de una aplicación aún no generada.

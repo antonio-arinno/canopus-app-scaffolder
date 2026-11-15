@@ -3,8 +3,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
-import { PasswordChangeRequest } from './identity.models';
-import { bcryptByteLimit } from './password.validators';
+import { PasswordChangeRequest } from '@shared/models/identity.models';
+import { bcryptByteLimit } from '@shared/validators/password.validators';
 
 @Component({
   selector: 'app-password-form',

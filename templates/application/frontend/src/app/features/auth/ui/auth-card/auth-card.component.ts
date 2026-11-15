@@ -1,19 +1,18 @@
 import { Component, effect, inject, input, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { APP_BRAND } from './brand';
-import { LoginRequest, RegistrationRequest } from './identity.models';
-import { bcryptByteLimit } from './password.validators';
+import { APP_BRAND } from '@core/config/brand';
+import { LoginRequest, RegistrationRequest } from '@shared/models/identity.models';
+import { bcryptByteLimit } from '@shared/validators/password.validators';
 
 @Component({
   selector: 'app-auth-card',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, MatCardModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
+  imports: [ReactiveFormsModule, MatCardModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
   templateUrl: './auth-card.component.html',
   styleUrl: './auth-card.component.scss',
 })

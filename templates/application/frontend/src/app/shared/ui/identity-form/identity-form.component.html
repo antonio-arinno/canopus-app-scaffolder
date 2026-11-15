@@ -10,10 +10,19 @@
       <mat-form-field appearance="outline"><mat-label>Contraseña inicial</mat-label><input matInput formControlName="password" type="password" autocomplete="new-password">
         @if (form.controls.password.invalid) { <mat-error>Usa al menos 12 caracteres y no más de 72 bytes UTF-8.</mat-error> }</mat-form-field>
     }
+    @if (creating() && allowAccessLevel()) {
+      <mat-form-field appearance="outline">
+        <mat-label>Nivel de acceso</mat-label>
+        <mat-select formControlName="accessLevel" aria-describedby="access-level-description">
+          <mat-option value="USER">Usuario</mat-option>
+          <mat-option value="ADMIN">Administrador</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <p id="access-level-description" class="access-description">{{ levelDescriptions[form.controls.accessLevel.value] }}</p>
+    }
   </div>
   @for (field of ['username', 'displayName', 'email', 'password']; track field) {
     @if (fieldErrors()[field]) { <p class="form-error" role="alert">{{ fieldErrors()[field] }}</p> }
   }
-  @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
   <div class="form-actions"><button mat-flat-button type="submit" [disabled]="form.invalid || pending()">{{ pending() ? 'Guardando…' : 'Guardar' }}</button></div>
 </form>

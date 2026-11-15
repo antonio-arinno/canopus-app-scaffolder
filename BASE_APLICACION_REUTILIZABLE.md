@@ -1,6 +1,6 @@
 # Base de aplicación reutilizable
 
-Fecha de revisión: 2026-10-10. Estado: especificación y bundle local del scaffolder; no es una aplicación generada.
+Fecha de revisión: 2026-11-07. Estado: especificación y bundle local del scaffolder; no es una aplicación generada.
 
 ## Propósito y alcance
 
@@ -63,7 +63,7 @@ Grafo permitido: `security -> organization`; `web-adapters -> organization + sec
 Cada aplicación nueva empieza con exactamente una migración `V1__init_core.sql`. Esa V1 puede crear **sólo** estas tablas:
 
 1. `companies`: clave primaria y datos básicos de la compañía.
-2. `users`: clave primaria, credenciales hasheadas, identidad y clave foránea obligatoria a `companies`.
+2. `users`: clave primaria, credenciales hasheadas, identidad, `enabled BOOLEAN NOT NULL DEFAULT TRUE` y clave foránea obligatoria a `companies`.
 3. `roles`: clave primaria y nombre de rol con unicidad.
 4. `users_roles`: relación usuario-rol con claves foráneas, clave primaria/única compuesta y restricciones adecuadas.
 
@@ -77,13 +77,92 @@ Usar Flyway como dueño del esquema y `spring.jpa.hibernate.ddl-auto=validate`. 
 
 - Registro público y transaccional de compañía y primer administrador.
 - Login JWT y autorización stateless con Spring Security.
-- Roles iniciales `ROLE_USER` y `ROLE_ADMIN`; la creación y eliminación administrativa de usuarios requiere rol admin.
+- Roles iniciales `ROLE_USER` y `ROLE_ADMIN`; la creación y deshabilitación administrativa de usuarios requiere rol admin.
 - Perfil propio y cambio de contraseña que verifica la contraseña actual; BCrypt mediante PasswordEncoder.
 - Resolver usuario/compañía desde la autenticación del servidor; nunca confiar en `companyId` enviado por el cliente.
 - Filtrar queries y resolver cada referencia por ID dentro del tenant autenticado.
 - Responder `401` si falta autenticación válida y `403` si un principal autenticado carece del rol requerido.
 - Guardar el secreto JWT fuera del código, estable entre instancias/reinicios y con entropía suficiente. No registrar passwords, tokens ni claves.
 - Probar aislamiento usando dos compañías y peticiones HTTP reales, no sólo mocks de controladores.
+
+### Criterio de autorización para nuevas capacidades
+
+- Usar `SecurityFilterChain` para declarar rutas públicas, exigir autenticación
+  por defecto y aplicar restricciones HTTP globales y estables. No convertirla
+  en una matriz anticipada de roles para módulos de negocio que todavía no
+  existen.
+- Aplicar permisos ligados a operaciones en el límite adecuado de la aplicación.
+  La seguridad de método, por ejemplo `@PreAuthorize`, es apropiada cuando
+  protege directamente un caso de uso; elegir una ubicación clara para cada
+  política y no duplicar la misma comprobación en varias capas.
+- Comprobar el acceso a recursos y el aislamiento de tenant en el servidor,
+  dentro de los casos de uso y las consultas. Derivar la identidad y compañía
+  del contexto autenticado, nunca de datos de tenant confiados al cliente.
+- Evaluar los permisos a partir de los casos de uso reales de cada aplicación;
+  no asumir que los roles iniciales `USER` y `ADMIN` cubren todas las
+  capacidades futuras. No añadir roles o permisos de negocio al starter sin
+  requisitos explícitos y confirmados.
+
+### Baja lógica de usuarios obligatoria
+
+- La baja establece `enabled=false`; nunca ejecuta un borrado físico del usuario.
+  Conservar ID, identidad, compañía, contraseña, roles y referencias de negocio.
+  Las futuras facturas, pedidos, albaranes y fichajes conservarán su autoría.
+  Prohibir cascadas que borren esos registros al dar de baja una cuenta.
+- Listado y detalle administrativos habituales consultan sólo cuentas activas
+  del tenant autenticado. Las búsquedas de unicidad incluyen las deshabilitadas:
+  no liberar su username/email ni reutilizar su identidad.
+- Login y filtro Bearer consultan el estado vigente en el servidor. Una cuenta
+  deshabilitada no puede iniciar sesión ni usar un JWT emitido antes de su baja.
+  Un JWT con firma y caducidad válidas no basta si el usuario está deshabilitado.
+- Sólo ADMIN del mismo tenant puede dar de baja; impedir la autodeshabilitación.
+  Si se utiliza `DELETE /api/users/{id}`, documentar y probar su semántica lógica:
+  respuesta de éxito únicamente tras persistir la deshabilitación.
+- En el detalle usar **Deshabilitar usuario**, confirmando que perderá acceso
+  pero se conservarán sus datos. Bloquear dobles envíos, mostrar pending/error,
+  permitir reintento y volver al listado sólo tras éxito del servidor.
+- No generar reactivación ni historial de cambios de estado sin petición expresa.
+
+### Niveles de acceso y auditoría obligatorios
+
+- Hay exactamente dos niveles de acceso: `USER` y `ADMIN`, representados por los
+  roles existentes `ROLE_USER` y `ROLE_ADMIN`. No crear roles configurables ni
+  una jerarquía paralela de permisos. Toda respuesta de usuario incluye
+  `accessLevel` (`USER` o `ADMIN`), además de los roles efectivos.
+- El registro público crea compañía y primer administrador; no ofrece selector
+  ni acepta que el cliente determine su nivel. Sólo la creación administrativa
+  (`POST /api/users`) admite `accessLevel`, opcional y con default `USER`.
+  Requiere `ADMIN` del mismo tenant. El perfil propio nunca permite cambiarlo.
+- Sólo un administrador del mismo tenant puede cambiar el nivel de otra cuenta
+  activa mediante `PUT /api/users/{id}/access-level`, con `accessLevel` y
+  `expectedAccessLevel`. El nivel esperado es control de concurrencia optimista:
+  si no coincide con el nivel actual y la petición no es ya un no-op, devolver
+  `409 Conflict` sin modificar ni auditar. Un no-op no genera auditoría.
+- Prohibir cualquier cambio de nivel sobre la propia cuenta. Impedir tanto el
+  cambio como la deshabilitación lógica del último administrador activo de la
+  compañía. Estas reglas se aplican en backend; guardas y botones sólo mejoran UX.
+- Hacer atómica y serializable respecto de la compañía la creación de un ADMIN,
+  los cambios de nivel y la deshabilitación. Dentro de una transacción, adquirir
+  primero un bloqueo pesimista de la fila `companies` afectada y después leer
+  estado/contar administradores activos; todos los caminos que alteran el
+  conjunto de administradores deben usar el mismo bloqueo. Con MySQL, no iniciar
+  una lectura consistente antes de adquirirlo; volver a consultar el estado
+  vigente después del bloqueo. No confiar sólo en un `COUNT` sin serializar las
+  escrituras concurrentes.
+- Añadir una migración Flyway nueva (V2 o posterior), sin reescribir V1, para
+  auditar las asignaciones/cambios administrativos de nivel. Guardar actor,
+  usuario objetivo, compañía, nivel previo (nullable al asignar al crear),
+  nivel nuevo y fecha/hora UTC. El cambio/alta y su evento se confirman o revierten
+  juntos. Registrar altas administrativas, pero no la asignación automática del
+  primer ADMIN durante el registro público. No crear evento para no-op ni ofrecer
+  pantalla de auditoría sin petición expresa. No borrar físicamente cuentas ni
+  eventos; configurar las FK como restrictivas y preservar atribución.
+- Las autoridades del servidor se leen de la BD en cada petición autenticada:
+  roles incluidos en un JWT no son fuente autoritativa después de emitirlo.
+  La respuesta de identidad/perfil refleja el nivel vigente. La UI sincroniza
+  esa identidad al iniciar una sesión y después de un `403`; si el usuario ha
+  perdido permiso, actualiza navegación/permisos sin cerrar sesión ni repetir
+  automáticamente la petición fallida. No convertir un `403` en `401`.
 
 ### Decisiones que el usuario debe confirmar o que el agente debe explicitar
 
@@ -122,12 +201,37 @@ genérico ni ejecuta `ng new` sobre ellos.
 - Cabecera de 64 px, monograma de 34 px, lateral de 240 px, tarjeta de 16 px,
   sección de 14 px, navegación activa de 12 px y menú de cuenta con perfil/logout.
   En móvil, lateral superpuesto; formularios/detalles pasan a una columna.
+- Cabecera pública azul pastel con degradado derivado de la paleta y texto azul;
+  marca en mayúsculas. Arriba a la derecha, botón **Bienvenido** con icono
+  `account_circle`, que abre menú Material **Iniciar sesión** / **Registrarse**.
+  Cabecera pública sin borde inferior ni franja `::after`: sólo sombra difusa
+  `0 8px 24px` con el color secundario al 18%, conservando el fondo pastel.
+  La transición adicional del privado no se aplica al público.
+  Login/registro tienen un único botón de envío redondeado;
+  el cambio de pantalla se realiza desde Bienvenido.
+  En el listado de usuarios, toda la fila abre el detalle, cambia de color al
+  pasar el ratón y tiene foco visible y acceso por Enter/Espacio. Sin columna
+  de acciones ni baja desde el listado; la deshabilitación confirmada vive en detalle.
+  No mostrar dos enlaces de autenticación en la cabecera. Mantener menú
+  accesible por teclado y visible sin desbordamiento en móvil.
+- Cabecera privada con degradado intenso primario/secundario y menú de cuenta.
+  Fondo con degradado suave; tonos pastel derivados mediante `color-mix`
+  conservan overrides de marca. No copiar la pantalla vacía del ejemplo.
 - Parametrizar marca, monograma, pie, título, favicon, artefacto Maven y package
   Java. No conservar `Canopus`, inicial `C`, nombres personales ni copy corporativo.
-- Integrar `AppShellComponent`, `AuthCardComponent`, `UsersCardComponent`,
-  `UserCardComponent`, `IdentityFormComponent` y `PasswordFormComponent` en las
+- Integrar `PublicLayoutComponent`, `PrivateLayoutComponent`,
+  `AuthCardComponent`, `UsersCardComponent`,
+  `AccessLevelDialogComponent`, `UserCardComponent`, `IdentityFormComponent` y
+  `PasswordFormComponent` en las
   pantallas reales. Sus inputs/outputs no dependen de DTOs ni servicios externos;
   los controladores generados conectan la API, permisos y estados mediante mappers.
+- En el alta administrativa, habilitar en `IdentityFormComponent` el selector
+  `USER`/`ADMIN`, con `USER` por defecto y sus descripciones; no habilitarlo en
+  registro público, perfil o edición de identidad. Mostrar el nivel legible en
+  listado y ficha. El detalle de otra cuenta permite cambiarlo con confirmación,
+  usa `expectedAccessLevel` recibido del servidor y no muestra un mensaje de
+  autocambio; deshabilita/omite la acción para la propia cuenta. Cancelar no
+  envía petición. Mostrar el nivel propio junto a los roles en el perfil.
 - Mantener navegación de identidad exclusivamente. No recuperar métricas,
   menús, modelos o dependencias de negocio por reproducir el aspecto visual.
 - Validar `rootDir: "./src"` en tsconfig app/spec y comprobar navegación real:
@@ -135,16 +239,91 @@ genérico ni ejecuta `ng new` sobre ellos.
 - Servir también los textos de paginación en español mediante `MatPaginatorIntl`.
   Mantener contraste/foco, etiquetas accesibles, teclado y reduced motion.
 
-- Capas `core` (auth/API/UI), `shared` y `features` (`auth`, `user`).
+### Organización por funcionalidades
+
+- `core/auth/`: sesión, contratos de autenticación y guards; `core/http/`:
+  interceptores y mapeo técnico de errores; `core/notifications/`: Snackbar;
+  `core/config/`: marca y configuración global. Sin pantallas de dominio.
+- `layout/public/` y `layout/private/`: layouts independientes, cada uno con
+  cabecera, composición, `<router-outlet>` y pie. La raíz Angular conserva sólo
+  el outlet principal. Reutilizar únicamente contratos/piezas compartidos y
+  enlazar `LAYOUT_SESSION` con la sesión real.
+- `shared/ui/`, `shared/models/`, `shared/validators/` y `shared/i18n/`: sólo
+  componentes, contratos y utilidades reutilizados entre funcionalidades.
+- `features/auth/`: `login/`, `register/`, `ui/auth-card/` y `auth.routes.ts`.
+- `features/profile/`: `data/profile.service.ts`, `detail/` y `profile.routes.ts`.
+- `features/users/`: `data/user.service.ts`, contratos propios en `data/`,
+  `list/`, `detail/`, `form/`, `ui/users-card/` y `users.routes.ts`.
+- Cada pantalla/componente tiene su carpeta con TypeScript, HTML externo y SCSS
+  si necesita estilos propios. Colocar pruebas junto al código probado.
+- Las rutas raíz cargan rutas por feature mediante `loadChildren`; cada pantalla
+  sigue siendo standalone y lazy con `loadComponent`. Proteger también la
+  navegación entre hijos, sin combinar guards con redirects.
+- Servicios HTTP por funcionalidad, sin `ApiService` monolítico ni dependencias
+  de `core`/`shared` hacia `features`. No repetir niveles como `user/user` ni
+  crear carpetas vacías. Conservar URLs públicas y contratos al reorganizar.
+- Imports internos y rutas lazy con aliases `@app`, `@core`, `@shared`,
+  `@features` y `@layout`, definidos como `paths` en tsconfig raíz y heredados
+  por app/spec, sin necesitar `baseUrl`. Mantener recursos HTML/SCSS relativos
+  y paquetes externos sin cambios. Validar aliases también en tests y renderer.
+
+### Comportamiento y estado
+
 - Formularios reactivos con validación, mensajes por campo y prevención de envíos repetidos.
 - Signals privados/read-only para loading/submitting/error/result; RxJS para HTTP; inyección funcional y `track` estable.
-- Material Snackbars para avisos, con un único responsable por mensaje para no duplicarlos entre interceptor y componente.
-- Interceptores funcionales para token y errores, registrados en una única cadena y en orden intencional.
-- 401 puede cerrar sesión y redirigir; 403 muestra falta de permisos y no debe cerrar una sesión válida.
-- Excluir login/registro del manejo global que interrumpiría sus errores locales.
+- `core/ui/` incluye `FormStateService`, `FormValidationService` y
+  `RequestStateService`. Los dos servicios de estado ofrecen `createState()`:
+  cada contenedor crea una instancia local por formulario/operación y expone
+  Signals de sólo lectura. No mantener copias paralelas de `pending`, errores y
+  loading en los mismos contenedores.
+- Los contenedores poseen el estado y lo pasan por inputs a
+  `AuthCardComponent`, `UserCardComponent`, `IdentityFormComponent`,
+  `PasswordFormComponent` y `UsersCardComponent`. Componentes presentacionales
+  no hacen HTTP ni emiten notificaciones. `FormValidationService` centraliza
+  mensajes de validación touched/dirty y los mensajes de campo del servidor.
+- `FormState` emite una notificación Material de éxito/error por resultado:
+  éxito 3500 ms, error 5000 ms, posición inferior centrada, acción Cerrar y
+  clases `app-snackbar-success` / `app-snackbar-error`. El error general también
+  queda visible en el formulario y los errores de campo junto a cada control;
+  no mostrar dos Snackbars por una misma respuesta.
+- Los flujos login, registro, alta de usuario, edición de perfil y cambio de
+  contraseña usan instancias FormState independientes; el perfil puede guardar
+  identidad y cambiar contraseña a la vez sin interferencia. Listados, lecturas
+  de perfil/detalle usan RequestState, con identificadores de solicitud para
+  ignorar respuestas obsoletas y evitar que una carga antigua apague la actual.
+- El interceptor no muestra Snackbar de API. Sólo gestiona 401 de una petición
+  protegida (limpia sesión y redirige); excluye 401 de login/registro. Cada
+  controlador muestra el error de su flujo. Un 403 conserva la sesión y muestra
+  falta de permisos; errores de red/servidor usan mensajes seguros.
+- Interceptores funcionales para token y errores, registrados en una única cadena y en orden intencional; errores conservan la propagación RxJS.
+- Login/registro muestran feedback desde su estado local, sin que el interceptor borre sesión ni redirija ante credenciales inválidas. Sólo un 401 de una petición protegida invalida la sesión. Un 403 nunca cierra una sesión válida.
 - Estados loading/error/empty, navegación por features, guards como UX y diseño adaptable; autorización backend sigue siendo obligatoria.
-- Evitar un indicador global de carga que se apague incorrectamente con peticiones concurrentes; cancelar o descartar respuestas obsoletas.
+- Evitar estado mutable global compartido entre formularios y peticiones. Crear una lane de RequestState por operación y descartar respuestas obsoletas, especialmente en paginación; formularios distintos pueden enviar en paralelo.
 - Pantallas: login, registro, lista paginada de usuarios, alta/detalle, perfil y cambio de contraseña.
+
+### Fichas y acciones
+
+- Consultas de detalle con etiquetas discretas (`--app-muted`, `.75rem`) y
+  valores destacados (`.875rem`, peso 700), mediante `dl/dt/dd` agrupados en
+  `.detail-summary`. Dos columnas en escritorio y una en móvil; emails y otros
+  valores largos deben partirse sin desbordar.
+- Mantener fichas compactas, con acciones dentro de la tarjeta. Mostrar sólo
+  información disponible; no generar paneles vacíos, métricas ficticias ni
+  información de dominios excluidos. Conservar roles reales en el panel Acceso
+  y el formulario de contraseña en el perfil.
+- Botones de texto, rellenos, elevados y outlined con forma píldora
+  (`border-radius: 999px`). No deformar botones de icono, FAB, menús ni paginador.
+  Acciones destructivas conservan color de advertencia y confirmación.
+- Cada pantalla secundaria de detalle/alta/edición debe tener **Volver a
+  <opción de origen>** dentro de la ficha. El contenedor proporciona destino
+  interno y etiqueta; `UserCardComponent` admite `returnUrl` (string/UrlTree)
+  y `returnLabel`, además de acciones proyectadas con `[card-actions]`.
+- Conservar ruta y query params de origen (página/filtros) al abrir una ficha.
+  Validar el origen contra rutas internas permitidas y los permisos actuales;
+  no aceptar URLs externas ni ejecutar `history.back()` como único mecanismo.
+  En acceso directo, recarga sin origen o destino no autorizado, usar el
+  fallback de la feature (usuarios: `/users`). El perfil abierto desde el menú
+  vuelve al origen interno permitido o al inicio privado de la aplicación.
 
 ## Paginación y rendimiento
 
@@ -181,6 +360,33 @@ genérico ni ejecuta `ng new` sobre ellos.
 11. Antes de generar, ejecutar `node scripts/scaffold.mjs check`; para cambios
     del bundle ejecutar sus pruebas de renderer y su fixture Angular documentadas
     en README. Estas pruebas del kit no sustituyen pruebas de API/tenant ni MySQL.
+12. Tras finalizar la importación Java/TypeScript, revisar los diagnósticos de
+    VS Code de la aplicación generada. Eliminar imports sin usar introducidos por
+    la generación o las modificaciones; no confundirlos con dependencias Maven/npm
+    innecesarias. Volver a revisar y ejecutar la validación existente más pequeña
+    que cubra los cambios de código. Un build correcto no demuestra ausencia de
+    avisos del editor; no añadir herramientas sólo para limpiar imports.
+13. Clasificar los diagnósticos restantes: errores de código/configuración,
+    avisos de código sin usar, avisos de soporte de versiones y diagnósticos
+    residuales de carpetas retiradas del workspace. Recargar la ventana o limpiar
+    el workspace del servidor Java cuando sean residuales, sin modificar otros
+    proyectos. Documentar los pendientes y la revisión no disponible; no ocultar
+    avisos de soporte ni actualizar versiones sin la confirmación correspondiente.
+14. Baja lógica mediante HTTP: usuario sigue en BD con `enabled=false`, roles
+    y referencias intactos; desaparece de consultas activas, no puede login ni
+    usar JWT previo, no libera identidad y respeta tenant/ADMIN/autobaja.
+15. Fichas en escritorio/móvil: etiquetas/valores, botones píldora, acciones
+    integradas, retorno al origen con página/filtros y fallback en URL directa;
+    sin paneles vacíos ni desbordamientos. Probar cancelación, pending y error
+    de deshabilitación; estas pruebas no se sustituyen por las de la fixture UI.
+16. Niveles mediante HTTP y base de datos: el registro crea siempre al primer
+    ADMIN sin selector; alta administrativa por defecto crea USER y puede crear
+    ADMIN; permisos por tenant; autocambio y cambio de último ADMIN rechazados;
+    deshabilitar al último ADMIN rechazado; cambios concurrentes no dejan una
+    compañía sin ADMIN; expected-level obsoleto devuelve conflicto; cambio y
+    auditoría son atómicos y los no-op no auditan. Verificar actualización de
+    roles con un JWT previo y reconciliación de sesión tras 403, sin reintentar
+    la operación. Probar diálogos: valor actual, confirmación y cancelación.
 
 La CI conocida de Canopus ejecuta tests Maven y build Angular. Pruebas de navegador y verificación MySQL del scaffold son gates adicionales; no atribuirlos a CI si no se configuran.
 

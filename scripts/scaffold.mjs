@@ -71,12 +71,41 @@ function assertInside(root, path) {
 export function checkBundle() {
   const values = parameters({ name: 'Atlas', artifact: 'atlas', package: 'com.example.atlas' });
   const files = listFiles(templateRoot);
+  const frontend = join(templateRoot, 'frontend');
+  const paths = JSON.parse(readFileSync(join(frontend, 'tsconfig.json'), 'utf8')).compilerOptions.paths;
+  for (const area of ['app', 'core', 'shared', 'features', 'layout']) {
+    const expected = area === 'app' ? './src/app/*' : `./src/app/${area}/*`;
+    if (paths?.[`@${area}/*`]?.length !== 1 || paths[`@${area}/*`][0] !== expected) {
+      throw new Error(`Missing or invalid TypeScript alias: @${area}/*`);
+    }
+  }
   if (!files.some((path) => path === join(templateRoot, 'backend', 'pom.xml.tpl'))) throw new Error('Missing backend reactor template');
-  const required = ['app-shell', 'auth-card', 'users-card', 'user-card', 'identity-form', 'password-form'];
-  for (const name of required) {
+  const requiredServices = ['form-state.service', 'form-validation.service', 'request-state.service'];
+  for (const name of requiredServices) {
+    if (!existsSync(join(templateRoot, 'frontend', 'src', 'app', 'core', 'ui', `${name}.ts`))) {
+      throw new Error(`Missing state service template: ${name}`);
+    }
+  }
+  const required = [
+    ['layout/public', 'public-layout'],
+    ['layout/private', 'private-layout'],
+    ['features/auth/ui/auth-card', 'auth-card'],
+    ['features/users/ui/users-card', 'users-card'],
+    ['features/users/ui/access-level-dialog', 'access-level-dialog'],
+    ['shared/ui/user-card', 'user-card'],
+    ['shared/ui/identity-form', 'identity-form'],
+    ['shared/ui/password-form', 'password-form']
+  ];
+  for (const [directory, name] of required) {
     for (const extension of ['ts', 'html']) {
-      if (!existsSync(join(templateRoot, 'frontend', 'src', 'app', 'core', 'ui', `${name}.component.${extension}`))) {
+      if (!existsSync(join(templateRoot, 'frontend', 'src', 'app', directory, `${name}.component.${extension}`))) {
         throw new Error(`Missing UI template: ${name}.${extension}`);
+      }
+      if (!existsSync(join(templateRoot, 'frontend', 'src', 'app', 'shared', 'models', 'access-level.ts'))) {
+        throw new Error('Missing access level model template');
+      }
+      if (!existsSync(join(templateRoot, 'frontend', 'src', 'app', 'core', 'auth', 'layout-session.ts'))) {
+        throw new Error('Missing private layout session contract');
       }
     }
   }
@@ -94,11 +123,16 @@ export function checkBundle() {
     const output = renderText(raw, values);
     if (/@@[^@\r\n]+@@/.test(output)) throw new Error(`Unresolved placeholder: ${destination}`);
     if (destination.endsWith('.json')) JSON.parse(output);
-    for (const match of raw.matchAll(/(?:from\s+|import\s*)['"](\.[^'"]+)['"]/g)) {
-      const imported = resolve(dirname(file), match[1]);
+    for (const match of raw.matchAll(/(?:from\s+|import\s*\(\s*|import\s*)['"]([^'"]+)['"]/g)) {
+      const specifier = match[1];
+      const alias = Object.keys(paths).find(pattern => specifier.startsWith(pattern.slice(0, -1)));
+      if (!specifier.startsWith('.') && !alias) continue;
+      const imported = alias
+        ? resolve(frontend, paths[alias][0].replace('*', specifier.slice(alias.length - 1)))
+        : resolve(dirname(file), specifier);
       assertInside(templateRoot, imported);
       if (![imported, `${imported}.ts`, `${imported}.ts.tpl`].some(existsSync)) {
-        throw new Error(`Missing relative import: ${destination}: ${match[1]}`);
+        throw new Error(`Missing application import: ${destination}: ${specifier}`);
       }
     }
     for (const match of raw.matchAll(/(?:templateUrl|styleUrl)\s*:\s*['"]([^'"]+)['"]/g)) {

@@ -1,19 +1,21 @@
-import { Component, input, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, inject, input, output } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { UserView } from './identity.models';
-import { SpanishPaginatorIntl } from './paginator-intl';
+import { UserView } from '@shared/models/identity.models';
+import { SpanishPaginatorIntl } from '@shared/i18n/paginator-intl';
+import { ACCESS_LEVEL_LABELS } from '@shared/models/access-level';
 
 @Component({
   selector: 'app-users-card',
   standalone: true,
   imports: [RouterLink, MatCardModule, MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule, MatProgressBarModule],
   templateUrl: './users-card.component.html',
+  styleUrl: './users-card.component.scss',
   providers: [{ provide: MatPaginatorIntl, useClass: SpanishPaginatorIntl }],
 })
 export class UsersCardComponent {
@@ -26,7 +28,11 @@ export class UsersCardComponent {
   readonly administrator = input(false);
   readonly pageChanged = output<PageEvent>();
   readonly retry = output<void>();
-  readonly deleteRequested = output<UserView>();
-  readonly columns = ['username', 'displayName', 'email', 'roles', 'actions'];
+  private readonly router = inject(Router);
+  readonly columns = ['username', 'displayName', 'email', 'accessLevel'];
+  protected accessLabel(user: UserView): string { return ACCESS_LEVEL_LABELS[user.accessLevel]; }
   readonly trackUser = (_index: number, user: UserView): number => user.id;
+  openUser(user: UserView): void {
+    if (!this.loading()) void this.router.navigate(['/users', user.id]);
+  }
 }

@@ -38,15 +38,11 @@
       @for (field of ['companyName', 'displayName', 'email', 'username', 'password']; track field) {
         @if (fieldErrors()[field]) { <p class="form-error" role="alert">{{ fieldErrors()[field] }}</p> }
       }
-      @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
     </mat-card-content>
     <mat-card-footer>
-      <button mat-flat-button type="submit" [disabled]="form.invalid || pending()">
+      <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || pending()">
         {{ pending() ? 'Enviando…' : (registration() ? 'Crear cuenta' : 'Entrar') }}
       </button>
-      <a mat-button [routerLink]="registration() ? '/auth/login' : '/auth/register'">
-        {{ registration() ? 'Ya tengo cuenta' : 'Registrarse' }}
-      </a>
     </mat-card-footer>
   </form>
 </mat-card>

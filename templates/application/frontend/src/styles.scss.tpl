@@ -54,6 +54,12 @@
   @include mat.list-overrides((
     list-item-focus-state-layer-color: var(--app-primary)
   ));
+  @include mat.button-overrides((
+    filled-container-shape: 999px,
+    outlined-container-shape: 999px,
+    protected-container-shape: 999px,
+    text-container-shape: 999px
+  ));
 }
 
 html, body { height: 100%; }
@@ -117,17 +123,38 @@ button:focus-visible, a:focus-visible {
   background: linear-gradient(180deg, var(--app-background), var(--app-background-end));
 }
 .section-title { color: var(--app-primary); font-size: .95rem; font-weight: 700; }
+.detail-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+  margin: 0;
+}
+.detail-summary .summary-wide { grid-column: 1 / -1; }
+.detail-summary dt { margin-bottom: 4px; color: var(--app-muted); font-size: .75rem; }
+.detail-summary dd { margin: 0; font-size: .875rem; font-weight: 700; overflow-wrap: anywhere; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 0 20px 20px; }
+.card-actions:empty { display: none; }
 mat-form-field { width: 100%; }
+.access-description { grid-column: 1 / -1; margin: -4px 0 8px; color: var(--app-muted); font-size: .8125rem; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 0; }
 .status { padding: 16px; color: var(--app-muted); }
 .form-error { color: #b91c1c; padding: 8px 0; }
 .table-scroll { overflow-x: auto; }
 .table-scroll table { width: 100%; }
 .app-snackbar-success { @include mat.snack-bar-overrides((container-color: #166534, supporting-text-color: #fff, button-color: #fff)); }
-.app-snackbar-error { @include mat.snack-bar-overrides((container-color: #991b1b, supporting-text-color: #fff, button-color: #fff)); }
+.mat-mdc-snack-bar-container.app-snackbar-error {
+  @include mat.snack-bar-overrides((container-color: #fef2f2, container-shape: 12px, supporting-text-color: #991b1b, button-color: #b91c1c));
+  .mdc-snackbar__surface {
+    border: 1px solid #fecaca;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px -5px rgb(153 27 27 / 8%);
+  }
+}
 @media (max-width: 1100px) { .detail-grid { grid-template-columns: 1fr; } }
 @media (max-width: 600px) {
   .form-grid { grid-template-columns: 1fr; }
+  .detail-summary { grid-template-columns: minmax(0, 1fr); }
+  .card-actions { padding: 0 12px 12px; }
   .page-card { margin: 4px; }
   .page-card mat-card-content { padding: 0 12px 12px; }
 }

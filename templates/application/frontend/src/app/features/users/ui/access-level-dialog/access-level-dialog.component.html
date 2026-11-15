@@ -1,0 +1,16 @@
+<h2 mat-dialog-title>Cambiar nivel de acceso</h2>
+<mat-dialog-content>
+  <p>Selecciona el nivel para {{ data.user.displayName }}.</p>
+  <mat-form-field appearance="outline">
+    <mat-label>Nivel de acceso</mat-label>
+    <mat-select [formControl]="level">
+      <mat-option value="USER">{{ labels.USER }}</mat-option>
+      <mat-option value="ADMIN">{{ labels.ADMIN }}</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <p>{{ descriptions[level.value] }}</p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Cancelar</button>
+  <button mat-flat-button type="button" [disabled]="level.value === data.user.accessLevel" (click)="confirm()">Confirmar cambio</button>
+</mat-dialog-actions>
