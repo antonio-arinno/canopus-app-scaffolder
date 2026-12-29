@@ -99,13 +99,15 @@ archivo, sin `baseUrl`. App/spec heredan los aliases. HTML/SCSS de componentes
 siguen siendo relativos; los paquetes externos mantienen sus nombres.
 El check resuelve los aliases y rechaza destinos de import inexistentes.
 
-1. Completar el reactor bajo `backend/` con los cinco módulos funcionales; no
+1. Completar el reactor bajo `backend/` con los seis módulos funcionales
+   (incluido `billing`, que el kit no implementa); no
    ejecutar Maven mientras sólo exista el POM plantilla.
 2. Completar bootstrap, rutas y controladores; validar el manifiesto Angular
    incluido y generar su lockfile. Azure Blue ya precede a `src/styles.scss`
    y `public/` ya está registrado como assets; no eliminar esas entradas.
 3. Mantener la raíz Angular como `RouterOutlet`; asignar `PublicLayoutComponent`
-   a `/auth/**` y `PrivateLayoutComponent` a `/profile/**` y `/users/**`.
+   a `/auth/**` y `PrivateLayoutComponent` a `/profile/**`, `/users/**` y
+   `/billing`. Añadir al lateral el enlace **Suscripción** sólo para ADMIN.
    Proveer `LAYOUT_SESSION` mediante `useExisting` para nombre, permisos y logout,
    sin duplicar la lógica de autenticación;
    conectar cada output del kit con los casos de uso HTTP y mapear DTOs a sus

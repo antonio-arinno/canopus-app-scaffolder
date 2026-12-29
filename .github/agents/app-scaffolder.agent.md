@@ -1,6 +1,6 @@
 ---
 name: app-scaffolder
-description: "Usar para generar una aplicación web multiempresa con el look & feel local de Canopus, carpetas backend/frontend, marca y paquete Java parametrizables: Spring Boot 3, Maven, Angular Material, JWT, Flyway, pruebas y CI. No necesita otro workspace de Canopus."
+description: "Usar para generar una aplicación web multiempresa con el look & feel local de Canopus, carpetas backend/frontend, marca y paquete Java parametrizables: Spring Boot 3, Maven, Angular Material, JWT, Flyway, suscripciones Stripe, pruebas y CI. No necesita otro workspace de Canopus."
 argument-hint: "Nombre, paquete Java base, carpeta destino y cambios solicitados de versiones o política de identidad"
 tools: [read, edit, search, execute, web]
 ---
@@ -12,7 +12,12 @@ Responde y documenta en español; conserva los identificadores técnicos necesar
 ## Alcance
 
 - Generar compañías, usuarios, roles, registro, autenticación, autorización,
-  perfil, cambio de contraseña y administración de usuarios.
+  perfil, cambio de contraseña, administración de usuarios y, siempre,
+  `billing`: suscripción por compañía, límite de usuarios, Stripe Checkout,
+  Portal y Webhooks y su pantalla Angular.
+- Paquetes/dominios permitidos en el esqueleto: `company`, `user`, `security`,
+  `billing` y `error` (más la infraestructura técnica `shared`, `web-adapters`
+  y `main`).
 - No generar productos, tecnologías, proyectos, imputaciones, informes ni otras
   capacidades de negocio de Canopus.
 - Leer la referencia completa antes de escribir: seguir los requisitos de la
@@ -70,13 +75,21 @@ generar placeholders y `.env.example`.
    versiones, confirmar cambios de versión mayor y comunicar versiones exactas.
    Angular 19 no está soportado.
 2. Colocar reactor Maven, wrapper y módulos `organization`, `security`,
-   `web-adapters`, `shared` y ejecutable `main` bajo `backend/`; Angular bajo
+   `billing`, `web-adapters`, `shared` y ejecutable `main` bajo `backend/`; Angular bajo
    `frontend/`. La raíz sólo contiene documentación/configuración/CI transversal.
    Mantener un grafo acíclico, sin módulos vacíos de negocio ni afirmar DDD estricto.
 3. Generar sólo `V1__init_core.sql` inicialmente, con exactamente `companies`,
    `users`, `roles` y `users_roles`, columnas, claves, restricciones y roles.
-   No copiar migraciones de Canopus ni crear tablas de negocio para borrarlas
-   después. Cambios posteriores usan nuevas migraciones versionadas.
+   `companies` incluye directamente en V1 `billing_customer_id` y
+   `billing_subscription_id` (únicos, nullable), `plan_type` (`DEFAULT 'FREE'`),
+   `subscription_status` (`DEFAULT 'ACTIVE'`), `max_users` (`DEFAULT 3`),
+   `current_period_end`, `billing_checkout_plan`,
+   `billing_checkout_request_id` y `billing_checkout_session_id`, con los tipos
+   de la especificación.
+   No copiar migraciones de Canopus ni arrastrar sus incrementales `V2`..`V6`,
+   ni crear tablas de negocio para borrarlas después. La V2 de auditoría del
+   paso 8 es propia de la aplicación. Cambios posteriores usan nuevas
+   migraciones versionadas.
 4. Flyway es dueño del esquema; Hibernate usa `ddl-auto=validate`.
    No activar `baseline-on-migrate` por defecto en una base nueva.
 5. Externalizar URL/credenciales de base y secreto JWT Base64 siguiendo el
@@ -84,6 +97,10 @@ generar placeholders y `.env.example`.
 6. Usar BCrypt u otro PasswordEncoder más fuerte soportado; nunca username
    como contraseña por defecto. Implementar un registro/invitación seguro y
    explicar el alta del primer administrador sin credenciales en Git.
+   El registro público crea compañía y administrador en un único caso de uso
+   `@Transactional`, nunca con guardados independientes desde el controlador.
+   Un email, username o compañía duplicados responden 409 sin dejar datos;
+   probarlo por HTTP comprobando en BD que no queda una compañía huérfana.
 7. Aplicar aislamiento de compañía en consultas y casos de uso del servidor.
    Obtener usuario/compañía del principal/SecurityContext; no confiar en un
    tenant ID enviado por el navegador.
@@ -134,6 +151,16 @@ generar placeholders y `.env.example`.
     Flyway, README, wrapper, lockfile, tests y CI raíz con directorios
     backend/frontend. Instalar después de finalizar el manifiesto y validar
     reproducibilidad con `npm ci`. Fixtures usan secretos efímeros en memoria.
+11. Implementar `billing` completo según "Suscripciones y facturación
+    obligatorias" de la especificación; el renderer no lo genera. Incluye:
+    enums y `PlanLimitExceededException` (409) en `organization`; límite sobre
+    usuarios activos con bloqueo de la fila de compañía en toda alta; módulo
+    `billing` con `StripeBillingService`, puerto `BillingGateway` y
+    `stripe-java`; `BillingController` bajo `/api/billing` con `status`,
+    `checkout` y `portal` (ADMIN) y `webhook` público; y en Angular
+    `features/billing`, ruta `/billing` en el layout privado y enlace
+    **Suscripción** sólo para ADMIN en `private-layout.component.html`.
+    Usar la versión Angular del bundle, no Angular 19.
 
 ## Entorno y secretos por aplicación
 
@@ -180,6 +207,13 @@ generar placeholders y `.env.example`.
 - Fallar si falta, es Base64 inválido o demasiado corta, sin registrar su valor.
   Los mensajes de validación deben nombrar la variable correcta.
   CI/tests usan claves efímeras propias, nunca las del desarrollador.
+- Stripe es la excepción al prefijo y a los defaults: usar `STRIPE_API_KEY`,
+  `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO` y `STRIPE_PRICE_ENTERPRISE`, con
+  `sk_test_placeholder`, `whsec_placeholder`, `price_pro_placeholder` y
+  `price_enterprise_placeholder` en `application.properties` y `.env.example`.
+  Rechazar en ejecución valores vacíos o placeholder; en `prod`, sin default.
+  `app.frontend.url` usa `<PREFIX>_FRONTEND_URL`. Nunca pedir ni escribir claves
+  o price IDs reales.
 
 ## Look & feel y menús
 
@@ -221,7 +255,7 @@ generar placeholders y `.env.example`.
   con nombre, perfil y cerrar sesión; navegación privada según permisos.
 - Seleccionar el layout mediante las rutas, no con condicionales de sesión en
   un shell: `layout/public/` sirve `/auth/**`; `layout/private/` agrupa
-  `/profile/**` y `/users/**`. Cada layout contiene su outlet y composición.
+  `/profile/**`, `/users/**` y `/billing`. Cada layout contiene su outlet y composición.
   La raíz Angular conserva sólo el `RouterOutlet`; enlazar `LAYOUT_SESSION`
   mediante `useExisting` con la sesión real para nombre, permisos y cierre.
 - Derivar tonos pastel mediante `color-mix` de `--app-primary`/
@@ -278,7 +312,8 @@ generar placeholders y `.env.example`.
   No crear SCSS vacío por simetría.
 - HTTP/contratos propios en `features/*/data`: `UserService` y `ProfileService`.
   No recrear `ApiService` monolítico; core/shared no importan features.
-- `auth.routes.ts`, `profile.routes.ts`, `users.routes.ts` cargados con
+- `features/billing`: `data/billing.service.ts`, pantalla y `billing.routes.ts`.
+- `auth.routes.ts`, `profile.routes.ts`, `users.routes.ts`, `billing.routes.ts` cargados con
   `loadChildren` y pantallas standalone con `loadComponent`. Guardar entrada
   protegida y navegación entre hijos; preservar URLs.
 - Evitar `user/user`, carpetas vacías, dominios excluidos y mocks como
@@ -299,10 +334,18 @@ generar placeholders y `.env.example`.
 - Inspeccionar estructura y hacer cambios incrementales.
 - Ejecutar wrapper generado `backend` clean verify y frontend npm ci, tests
   y build. No usar reactor, dependencias, base o lockfile de otra aplicación.
-- Verificar exactamente cuatro tablas core en V1 y ausencia de clases/rutas/
+- Verificar exactamente cuatro tablas core en V1, con las columnas de
+  suscripción y sus defaults en `companies`, y ausencia de clases/rutas/
   dependencias de negocio.
-- Buscar nombres provisionales, `canopus` y dominios excluidos en fuente/docs;
-  resolver restos involuntarios y explicar referencias documentales.
+- Buscar nombres provisionales, `canopus` y dominios excluidos (`project`,
+  `product`, `technology`, `imputation`) en fuente/docs; resolver restos
+  involuntarios y explicar referencias documentales.
+- No dejar claves ni price IDs reales de Stripe: revisar toda coincidencia de
+  `sk_test_`, `sk_live_`, `rk_`, `pk_`, `whsec_`, `price_` y `prod_`. Sólo son
+  válidos los placeholders documentados, los prefijos usados para validar y
+  valores ficticios evidentes en tests.
+- Probar billing según el gate 17 de la especificación, sin llamadas reales a
+  Stripe; declarar pendiente la verificación manual en modo test.
 - No dejar tokens `@@...@@`. Interpolaciones `{{...}}` y placeholders de
   secretos documentados son intencionales. Paquete, imports y groupId coinciden.
 - Verificar bootstrap y rutas reales en navegador: raíz → perfil protegido →

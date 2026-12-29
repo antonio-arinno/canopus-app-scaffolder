@@ -4,9 +4,15 @@ Fecha de revisión: 2026-11-07. Estado: especificación y bundle local del scaff
 
 ## Propósito y alcance
 
-Generar aplicaciones independientes con compañía, usuarios, roles y autenticación. Es un starter de aplicación, no un framework propio ni una copia completa de Canopus.
+Generar aplicaciones independientes con compañía, usuarios, roles, autenticación
+y suscripción SaaS por compañía. Es un starter de aplicación, no un framework
+propio ni una copia completa de Canopus.
 
-"Sin lógica de negocio" excluye catálogo, proyectos e imputaciones. La base sí tiene reglas de identidad: pertenencia a compañía, permisos, unicidad, registro y cambio de contraseña.
+El núcleo base obligatorio es `organization/company`, `organization/user`,
+`security` y `billing`. "Sin lógica de negocio" excluye catálogo, proyectos e
+imputaciones. La base sí tiene reglas de identidad (pertenencia a compañía,
+permisos, unicidad, registro y cambio de contraseña) y de suscripción (planes,
+límite de usuarios y cobro).
 
 La especificación separa características observadas en Canopus de requisitos y advertencias para la plantilla. No afirma que Canopus ya satisfaga todas las mejoras propuestas.
 
@@ -23,7 +29,7 @@ repositorio para completar el diseño.
   backend/
     pom.xml
     mvnw, mvnw.cmd, .mvn/
-    shared/, organization/, security/, web-adapters/, main/
+    shared/, organization/, security/, billing/, web-adapters/, main/
   frontend/
     package.json, package-lock.json, angular.json
     src/, public/
@@ -51,23 +57,45 @@ no deben depender del directorio de trabajo de la sesión.
 ## Módulos mínimos
 
 - `organization`: compañía, usuario y rol; contratos, casos de uso y persistencia.
+  Como `Company` mapea la suscripción y el alta de usuarios aplica el límite,
+  contiene además `PlanType`, `SubscriptionStatus` (`<base>.billing.domain`) y
+  `PlanLimitExceededException` (`<base>.billing.error`).
+- `billing`: casos de uso de suscripción, puerto `BillingGateway` y su adaptador
+  `stripe-java`. Es el único módulo que depende del SDK de Stripe.
 - `security`: Spring Security, JWT, filtros, PasswordEncoder e identidad actuales.
-- `web-adapters`: registro, controladores HTTP y mappers puros.
+- `web-adapters`: registro, controladores HTTP (incluido `BillingController`) y
+  mappers puros.
 - `shared`: errores y contratos técnicos reutilizados; no alberga entidades ni lógica de negocio.
 - `main`: aplicación ejecutable, perfiles, configuración, Flyway y composición.
 
-Grafo permitido: `security -> organization`; `web-adapters -> organization + security + shared`; `main` ensambla. Mantenerlo acíclico. No crear módulos vacíos ni módulos de producto/proyecto/imputación sin una necesidad real.
+Grafo permitido: `security -> organization`; `billing -> organization + shared`;
+`web-adapters -> organization + billing + security + shared`; `main` ensambla.
+`organization` nunca depende de `billing`. Mantenerlo acíclico. No crear módulos vacíos ni módulos de producto/proyecto/imputación sin una necesidad real.
 
 ## Esquema inicial limpio
 
 Cada aplicación nueva empieza con exactamente una migración `V1__init_core.sql`. Esa V1 puede crear **sólo** estas tablas:
 
-1. `companies`: clave primaria y datos básicos de la compañía.
+1. `companies`: clave primaria, datos básicos de la compañía y, desde la propia
+   V1, las columnas de suscripción:
+
+   | Columna | Definición |
+   |---|---|
+   | `billing_customer_id` | `VARCHAR(255) NULL UNIQUE` |
+   | `billing_subscription_id` | `VARCHAR(255) NULL UNIQUE` |
+   | `plan_type` | `VARCHAR(50) NOT NULL DEFAULT 'FREE'` |
+   | `subscription_status` | `VARCHAR(50) NOT NULL DEFAULT 'ACTIVE'` |
+   | `max_users` | `INT NOT NULL DEFAULT 3` |
+   | `current_period_end` | `TIMESTAMP NULL` |
+   | `billing_checkout_plan` | `VARCHAR(50) NULL` |
+   | `billing_checkout_request_id` | `VARCHAR(36) NULL` |
+   | `billing_checkout_session_id` | `VARCHAR(255) NULL` |
+
 2. `users`: clave primaria, credenciales hasheadas, identidad, `enabled BOOLEAN NOT NULL DEFAULT TRUE` y clave foránea obligatoria a `companies`.
 3. `roles`: clave primaria y nombre de rol con unicidad.
 4. `users_roles`: relación usuario-rol con claves foráneas, clave primaria/única compuesta y restricciones adecuadas.
 
-Incluir índices y constraints de unicidad que correspondan a la política de identidad elegida. Los roles iniciales pueden insertarse en V1; los inserts no deben crear más tablas. No incluir otras tablas, importar migraciones V1-V4 de Canopus ni crear y luego borrar tablas de negocio. Tras desplegar V1, no reescribirla: añadir V2, V3, etc.
+Incluir índices y constraints de unicidad que correspondan a la política de identidad elegida. Los roles iniciales pueden insertarse en V1; los inserts no deben crear más tablas. No incluir otras tablas, importar migraciones de Canopus (`V1`..`V6`) ni crear y luego borrar tablas de negocio; la suscripción no se añade con `ALTER TABLE` posteriores. La única V2 inicial es la auditoría de niveles descrita más abajo, propia de la aplicación generada. Tras desplegar V1, no reescribirla: añadir V2, V3, etc.
 
 Usar Flyway como dueño del esquema y `spring.jpa.hibernate.ddl-auto=validate`. No habilitar `baseline-on-migrate` por defecto para una base nueva.
 
@@ -75,7 +103,13 @@ Usar Flyway como dueño del esquema y `spring.jpa.hibernate.ddl-auto=validate`. 
 
 ### Requisitos
 
-- Registro público y transaccional de compañía y primer administrador.
+- Registro público y transaccional de compañía y primer administrador. Un único
+  método `@Transactional` de la capa de aplicación crea ambos; el controlador no
+  debe encadenar dos guardados con transacciones propias, porque la compañía
+  quedaría confirmada sin administrador si el usuario falla (p. ej. email ya
+  registrado). No capturar la excepción dentro de la transacción ni envolver los
+  errores esperados en un `500`: email, username o compañía duplicados revierten
+  todo y responden `409 Conflict`, también si los detecta una restricción única.
 - Login JWT y autorización stateless con Spring Security.
 - Roles iniciales `ROLE_USER` y `ROLE_ADMIN`; la creación y deshabilitación administrativa de usuarios requiere rol admin.
 - Perfil propio y cambio de contraseña que verifica la contraseña actual; BCrypt mediante PasswordEncoder.
@@ -172,6 +206,107 @@ Usar Flyway como dueño del esquema y `spring.jpa.hibernate.ddl-auto=validate`. 
 - Parametrizar CORS y URL del API; no heredar IPs/orígenes de Canopus.
 - Desactivar CSRF sólo con una estrategia explícita Bearer; reevaluar si se autentica mediante cookies.
 
+## Suscripciones y facturación obligatorias (`billing`)
+
+### Dominio y persistencia
+
+- `PlanType`: `FREE` (3 usuarios), `PRO` (15), `ENTERPRISE` (100).
+- `SubscriptionStatus`: `ACTIVE`, `TRIALING`, `PAST_DUE`, `CANCELED`.
+- `Company` usa nombres agnósticos al proveedor (`billing_*`); ni el dominio ni
+  el esquema contienen tipos o nombres de Stripe.
+- El registro público crea la compañía en `FREE`, `ACTIVE`, `max_users=3`. El
+  cliente no puede enviar ni modificar plan, estado, límite o identificadores.
+
+### Límite de usuarios
+
+- Todo alta de empleado comprueba, en el caso de uso de `organization`, que el
+  estado sea `ACTIVE` o `TRIALING` y que las cuentas activas (`enabled=true`) de
+  la compañía sean menos que `max_users`. Si no, lanzar
+  `PlanLimitExceededException` -> `409 Conflict` con un mensaje que invite a
+  mejorar el plan.
+- Las cuentas deshabilitadas no ocupan plaza: la baja lógica la libera, aunque
+  su username/email siguen reservados.
+- Validación concurrente: en una transacción `READ_COMMITTED`, adquirir el mismo
+  bloqueo pesimista de la fila `companies` que usan los cambios de ADMIN y contar
+  después. Dos altas simultáneas con una sola plaza crean un único usuario.
+
+### Integración con Stripe
+
+- `com.stripe:stripe-java` con versión fijada y compatible, sólo en el módulo
+  `billing`. `StripeBillingService` depende del puerto `BillingGateway`.
+- Checkout en modo `subscription`: crea o reutiliza el Customer, envía en
+  `metadata` `companyId`, `targetPlan` y `checkoutRequestId`, y usa una reserva
+  confirmada en transacción independiente más clave de idempotencia para no
+  duplicar cobros ante dobles clics o reintentos. Una compañía con suscripción
+  cambia de plan o cancela desde el Billing Portal, no con otro Checkout.
+- El webhook verifica la firma con `Webhook.constructEvent` sobre el cuerpo
+  crudo. Sólo después, si `getObject()` viene vacío, usa `deserializeUnsafe()`
+  comprobando el tipo (`Session` o `Subscription`).
+- Procesa `checkout.session.completed` y
+  `customer.subscription.updated|deleted|paused|resumed`; es idempotente, tolera
+  duplicados y desorden consultando la suscripción vigente en Stripe, e ignora
+  suscripciones antiguas. Al completar el checkout guarda los identificadores y
+  limpia los tres campos `billing_checkout_*`.
+- El plan se deriva del price ID real de la suscripción. Los límites de pago sólo
+  se amplían en `ACTIVE`/`TRIALING`. `canceled` o `incomplete_expired` degradan a
+  `FREE`/`ACTIVE`/3 sin borrar ni deshabilitar usuarios.
+- Los errores del proveedor tienen status explícito en el handler y no exponen
+  secretos ni detalles internos.
+
+### API
+
+| Endpoint | Acceso | Contrato |
+|---|---|---|
+| `GET /api/billing/status` | autenticado | `planType`, `subscriptionStatus`, `maxUsers`, `currentUsersCount` (activos), `currentPeriodEnd` |
+| `POST /api/billing/checkout` | `ROLE_ADMIN` | recibe `planType` (`PRO`/`ENTERPRISE`), devuelve `{ "url": "..." }` |
+| `POST /api/billing/portal` | `ROLE_ADMIN` | devuelve `{ "url": "..." }` |
+| `POST /api/billing/webhook` | público (`permitAll`, sin JWT) | cuerpo crudo y cabecera `Stripe-Signature` |
+
+La compañía se resuelve siempre desde el principal autenticado. Sólo el webhook
+es público y su autenticación es la firma.
+
+### Frontend `features/billing`
+
+Usar la versión Angular del bundle (Angular 21) con standalone, `inject()` y
+Signals; no degradar a Angular 19.
+
+- `data/billing.service.ts` (`getStatus`, `createCheckoutSession`,
+  `createPortalSession`), pantalla propia y `billing.routes.ts` lazy bajo
+  `/billing` en el layout privado.
+- Resumen con plan, estado, uso de usuarios (`currentUsersCount / maxUsers`) y
+  renovación; tres `mat-card` responsivas: Free 0 €/mes (3 usuarios), Pro
+  29 €/mes (15) y Enterprise 99 €/mes (100). Los importes mostrados son
+  informativos y deben coincidir con los precios configurados en Stripe.
+- Enlace **Suscripción** en el lateral, pantalla y acciones sólo para
+  `ROLE_ADMIN`: **Plan actual** deshabilitado, **Mejorar plan** (Checkout) y
+  **Gestionar suscripción y facturas** (portal) si hay plan de pago. Redirigir con
+  `window.location.href`.
+- `RequestStateService` para el estado, `FormStateService` para acciones y
+  Snackbar; bloquear dobles envíos. Informar el retorno
+  `/billing?billing=success|cancelled` sin dar el pago por confirmado hasta que
+  el backend refleje el webhook.
+
+### Variables de Stripe
+
+Siempre externalizadas, nunca hardcodeadas. Conservan estos nombres sin prefijo
+de aplicación y llevan placeholders documentados en `.env.example` y
+`application.properties`:
+
+```properties
+stripe.api.key=${STRIPE_API_KEY:sk_test_placeholder}
+stripe.webhook.secret=${STRIPE_WEBHOOK_SECRET:whsec_placeholder}
+stripe.price.pro=${STRIPE_PRICE_PRO:price_pro_placeholder}
+stripe.price.enterprise=${STRIPE_PRICE_ENTERPRISE:price_enterprise_placeholder}
+app.frontend.url=${<PREFIX>_FRONTEND_URL:http://localhost:4200}
+```
+
+- Los placeholders permiten arrancar sin Stripe, pero nunca operar: rechazar
+  checkout, portal y webhook con valores vacíos o placeholder. En particular,
+  no verificar firmas con `whsec_placeholder`, que es público.
+- Los perfiles `prod` declaran estas variables y `<PREFIX>_FRONTEND_URL` sin
+  default para fallar al arrancar si faltan.
+- Los price IDs empiezan por `price_` (no `prod_`) y son distintos entre sí.
+
 ## Contratos y errores
 
 - Requests/responses con DTOs, nunca entidad JPA como contrato de entrada/salida.
@@ -232,8 +367,9 @@ genérico ni ejecuta `ng new` sobre ellos.
   usa `expectedAccessLevel` recibido del servidor y no muestra un mensaje de
   autocambio; deshabilita/omite la acción para la propia cuenta. Cancelar no
   envía petición. Mostrar el nivel propio junto a los roles en el perfil.
-- Mantener navegación de identidad exclusivamente. No recuperar métricas,
-  menús, modelos o dependencias de negocio por reproducir el aspecto visual.
+- Mantener navegación de identidad y suscripción exclusivamente. No recuperar
+  métricas, menús, modelos o dependencias de negocio por reproducir el aspecto
+  visual.
 - Validar `rootDir: "./src"` en tsconfig app/spec y comprobar navegación real:
   un redirect nunca lleva `canActivate`; proteger la ruta destino.
 - Servir también los textos de paginación en español mediante `MatPaginatorIntl`.
@@ -254,6 +390,7 @@ genérico ni ejecuta `ng new` sobre ellos.
 - `features/profile/`: `data/profile.service.ts`, `detail/` y `profile.routes.ts`.
 - `features/users/`: `data/user.service.ts`, contratos propios en `data/`,
   `list/`, `detail/`, `form/`, `ui/users-card/` y `users.routes.ts`.
+- `features/billing/`: `data/billing.service.ts`, pantalla y `billing.routes.ts`.
 - Cada pantalla/componente tiene su carpeta con TypeScript, HTML externo y SCSS
   si necesita estilos propios. Colocar pruebas junto al código probado.
 - Las rutas raíz cargan rutas por feature mediante `loadChildren`; cada pantalla
@@ -299,7 +436,7 @@ genérico ni ejecuta `ng new` sobre ellos.
 - Login/registro muestran feedback desde su estado local, sin que el interceptor borre sesión ni redirija ante credenciales inválidas. Sólo un 401 de una petición protegida invalida la sesión. Un 403 nunca cierra una sesión válida.
 - Estados loading/error/empty, navegación por features, guards como UX y diseño adaptable; autorización backend sigue siendo obligatoria.
 - Evitar estado mutable global compartido entre formularios y peticiones. Crear una lane de RequestState por operación y descartar respuestas obsoletas, especialmente en paginación; formularios distintos pueden enviar en paralelo.
-- Pantallas: login, registro, lista paginada de usuarios, alta/detalle, perfil y cambio de contraseña.
+- Pantallas: login, registro, lista paginada de usuarios, alta/detalle, perfil, cambio de contraseña y suscripción.
 
 ### Fichas y acciones
 
@@ -347,10 +484,19 @@ genérico ni ejecuta `ng new` sobre ellos.
 1. `clean verify` del reactor y build Angular con lockfile.
 2. Registro, login correcto/incorrecto, acceso anónimo, token inválido y autorización USER/ADMIN mediante MockMvc.
 3. Health público; endpoints de métricas sólo ADMIN.
-4. Aislamiento entre dos compañías, unicidad, rollback del registro y cambio de contraseña.
+4. Aislamiento entre dos compañías, unicidad, rollback del registro y cambio de
+   contraseña. El rollback se prueba por HTTP y persistencia real: registrar una
+   compañía nueva con email (y con username) ya existente responde `409` y no
+   deja la compañía en BD; reintentar después con datos libres funciona. La
+   prueba no puede ser `@Transactional`, porque ocultaría el commit parcial.
 5. DTOs, errores, paginación y límites; sin métricas de producto/proyecto.
 6. Arranque y migraciones en DB desechable, preferiblemente MySQL además de H2.
-7. Búsqueda final de tokens `{{...}}`, paquetes/nombres provisionales, `canopus`, productos, tecnologías, proyectos e imputaciones; explicar coincidencias intencionales.
+7. Búsqueda final de tokens `{{...}}`, paquetes/nombres provisionales, `canopus`,
+   dominios excluidos (`project`, `product`, `technology`, `imputation` y sus
+   equivalentes en español) y credenciales Stripe (`sk_`, `rk_`, `pk_`,
+   `whsec_`, `price_`, `prod_`); explicar coincidencias intencionales. Ningún
+   valor real: sólo se admiten los placeholders documentados, los literales de
+   prefijo usados para validar y valores ficticios evidentes en tests.
 8. Informar checks ejecutados y resultados reales; marcar lo que no se pudo validar.
 9. `backend/` y `frontend/` existen; no hay reactor o módulos Java en la raíz.
 10. Validar bootstrap y navegación en navegador, no sólo build: login/registro
@@ -387,6 +533,14 @@ genérico ni ejecuta `ng new` sobre ellos.
     auditoría son atómicos y los no-op no auditan. Verificar actualización de
     roles con un JWT previo y reconciliación de sesión tras 403, sin reintentar
     la operación. Probar diálogos: valor actual, confirmación y cancelación.
+17. Facturación sin llamadas reales a Stripe: límite alcanzado y estado no
+    permitido devuelven `409`; altas concurrentes no superan `max_users`; una
+    baja libera plaza; por HTTP, `status` exige sesión, checkout/portal exigen
+    ADMIN y el webhook rechaza firmas inválidas y placeholders sin requerir JWT;
+    cambios de plan, cancelación, eventos duplicados/desordenados, fallback de
+    deserialización y limpieza del checkout pendiente. En UI, botones por plan y
+    rol, redirección, errores y avisos de retorno. La verificación contra Stripe
+    en modo test es manual: declararla pendiente si no se ejecuta.
 
 La CI conocida de Canopus ejecuta tests Maven y build Angular. Pruebas de navegador y verificación MySQL del scaffold son gates adicionales; no atribuirlos a CI si no se configuran.
 

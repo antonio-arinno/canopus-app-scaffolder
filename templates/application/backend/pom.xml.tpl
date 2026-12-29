@@ -22,6 +22,7 @@
     <module>shared</module>
     <module>organization</module>
     <module>security</module>
+    <module>billing</module>
     <module>web-adapters</module>
     <module>main</module>
   </modules>

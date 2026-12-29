@@ -122,6 +122,16 @@ test('generation contract requires two access levels, safe changes, audit and se
   assert.match(form, /this\.allowAccessLevel\(\) \? \{ accessLevel \} : \{\}/);
 });
 
+test('generation contract requires billing in the reactor, core schema and safe Stripe defaults', () => {
+  const spec = readFileSync(join(scaffoldRoot, 'BASE_APLICACION_REUTILIZABLE.md'), 'utf8');
+  const agent = readFileSync(join(scaffoldRoot, '.github', 'agents', 'app-scaffolder.agent.md'), 'utf8');
+  const pom = readFileSync(join(templateRoot, 'backend', 'pom.xml.tpl'), 'utf8');
+  assert.match(pom, /<module>billing<\/module>/);
+  assert.match(spec, /`max_users` \| `INT NOT NULL DEFAULT 3`/);
+  assert.match(spec, /no verificar firmas con `whsec_placeholder`/);
+  assert.match(agent, /incrementales `V2`\.\.`V6`/);
+});
+
 test('nonempty targets including hidden files are rejected before any write', () => {
   const root = target();
   writeFileSync(join(root, '.env'), 'existing placeholder');

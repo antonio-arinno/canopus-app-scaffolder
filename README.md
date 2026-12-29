@@ -1,7 +1,7 @@
 # Canopus App Scaffolder
 
 Agente de workspace para generar un starter multiempresa con compañía, usuarios,
-roles y autenticación. Incluye un **bundle visual autocontenido** y un renderer
+roles, autenticación y suscripciones SaaS con Stripe (`billing`). Incluye un **bundle visual autocontenido** y un renderer
 determinista de plantillas. Copilot Chat completa la aplicación; el renderer por
 sí solo no implementa backend, autenticación ni controladores HTTP.
 
@@ -64,7 +64,8 @@ La raíz conserva README, configuración de entorno y CI transversal.
 El frontend se organiza por funcionalidades: `core/` para infraestructura,
 `layout/public/` y `layout/private/` para composiciones seleccionadas por rutas,
 `shared/` para elementos realmente reutilizados y
-`features/auth`, `features/profile`, `features/users` para pantallas y datos.
+`features/auth`, `features/profile`, `features/users`, `features/billing` para
+pantallas y datos.
 Cada componente tiene su carpeta; cada feature, sus servicios y rutas lazy.
 El renderer coloca el kit en esta estructura y el agente completa las pantallas
 y servicios siguiendo [el contrato de integración](templates/README.md).
